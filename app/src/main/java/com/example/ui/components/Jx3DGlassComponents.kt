@@ -1,13 +1,10 @@
 ﻿package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -23,10 +20,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
@@ -107,28 +108,27 @@ fun JxButton3D(
     borderShadow: Color = Color.Black.copy(alpha = 0.72f),
     cornerRadius: Dp = 7.dp,
     depth: Dp = 3.dp,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val activePress = isPressed && enabled
-    val pressOffset = if (activePress) depth * 0.78f else 0.dp
+    val pressOffset = if (activePress) depth * 0.75f else 0.dp
 
-    val shape = RoundedCornerShape(cornerRadius)
     val effTop = if (enabled) topColor else Color(0xFF1E2924)
     val effBottom = if (enabled) bottomColor else Color(0xFF121815)
     val effBevel = if (enabled) bevelColor else Color(0xFF0A0E0C)
     val effHi = if (enabled) borderHighlight else Color(0xFF33413B)
     val effLo = if (enabled) borderShadow else Color(0xFF0A0E0C)
 
-    Box(
+    Row(
         modifier = modifier
             .then(
                 if (activePress) {
                     Modifier.graphicsLayer {
-                        scaleX = 0.978f
-                        scaleY = 0.978f
+                        scaleX = 0.98f
+                        scaleY = 0.98f
                     }
                 } else {
                     Modifier
@@ -141,52 +141,72 @@ fun JxButton3D(
                 role = Role.Button,
                 onClick = onClick
             )
-    ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .padding(top = depth)
-                .clip(shape)
-                .background(effBevel)
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .padding(bottom = depth)
-                .offset(y = pressOffset)
-                .clip(shape)
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(effTop, effBottom)
-                    )
-                )
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (enabled) 0.24f else 0.05f),
-                                Color.Transparent
-                            ),
-                            endY = size.height * 0.54f
-                        )
+            .drawBehind {
+                val depthPx = depth.toPx().coerceAtMost(size.height * 0.35f)
+                val pressPx = pressOffset.toPx().coerceAtMost(depthPx)
+                val rPx = cornerRadius.toPx()
+                val cr = CornerRadius(rPx, rPx)
+                val faceH = (size.height - depthPx).coerceAtLeast(1f)
+
+                // 1. De khoi noi 3D phia duoi
+                if (depthPx > 0.5f) {
+                    drawRoundRect(
+                        color = effBevel,
+                        topLeft = Offset(0f, depthPx),
+                        size = Size(size.width, faceH),
+                        cornerRadius = cr
                     )
                 }
-                .border(
-                    width = 1.dp,
+
+                // 2. Mat nut gradient
+                drawRoundRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(effHi, effLo)
+                        colors = listOf(effTop, effBottom),
+                        startY = pressPx,
+                        endY = pressPx + faceH
                     ),
-                    shape = shape
+                    topLeft = Offset(0f, pressPx),
+                    size = Size(size.width, faceH),
+                    cornerRadius = cr
                 )
-                .padding(contentPadding),
-            contentAlignment = Alignment.Center
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-                content = content
-            )
-        }
-    }
+
+                // 3. Dai phan quang guong nua tren
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (enabled) 0.24f else 0.05f),
+                            Color.Transparent
+                        ),
+                        startY = pressPx,
+                        endY = pressPx + faceH * 0.55f
+                    ),
+                    topLeft = Offset(0f, pressPx),
+                    size = Size(size.width, faceH * 0.55f),
+                    cornerRadius = cr
+                )
+
+                // 4. Vien vat 2 chieu sang-toi
+                val strokePx = 1.dp.toPx()
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(effHi, effLo),
+                        startY = pressPx,
+                        endY = pressPx + faceH
+                    ),
+                    topLeft = Offset(strokePx / 2f, pressPx + strokePx / 2f),
+                    size = Size(
+                        (size.width - strokePx).coerceAtLeast(1f),
+                        (faceH - strokePx).coerceAtLeast(1f)
+                    ),
+                    cornerRadius = cr,
+                    style = Stroke(width = strokePx)
+                )
+            }
+            .padding(top = 0.dp, bottom = depth)
+            .offset(y = pressOffset)
+            .padding(contentPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        content = content
+    )
 }
