@@ -1,4 +1,4 @@
-package com.example.ui.components
+﻿package com.example.ui.components
 
 import android.content.Context
 import android.graphics.Color as AndroidColor
@@ -61,7 +61,7 @@ fun GameWebViewContainer(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF090D14))
+            .background(Color(0xFF080C0A))
             .testTag("webview_game_container")
     ) {
         AndroidView(
@@ -72,7 +72,7 @@ fun GameWebViewContainer(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
-                    setBackgroundColor(AndroidColor.parseColor("#090D14"))
+                    setBackgroundColor(AndroidColor.parseColor("#080C0A"))
                 }
             },
             update = { rootLayout ->
@@ -172,7 +172,7 @@ fun GameWebViewContainer(
                                     ViewGroup.LayoutParams.MATCH_PARENT,
                                     1f
                                 )
-                                setBackgroundColor(AndroidColor.parseColor("#090D14"))
+                                setBackgroundColor(AndroidColor.parseColor("#080C0A"))
                             }
                             for (i in 0 until safeCount) {
                                 val holder = holderFor(i)
@@ -312,7 +312,7 @@ private fun createTabCardViewHolder(
 ): TabCardViewHolder {
     val card = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(AndroidColor.parseColor("#0F172A"))
+        setBackgroundColor(AndroidColor.parseColor("#0D1512"))
     }
 
     val density = context.resources.displayMetrics.density
@@ -323,7 +323,7 @@ private fun createTabCardViewHolder(
             0,
             1f
         )
-        setBackgroundColor(AndroidColor.parseColor("#090D14"))
+        setBackgroundColor(AndroidColor.parseColor("#080C0A"))
     }
 
     val webView = tabManager.getOrCreateWebView(tabIndex)
@@ -360,7 +360,7 @@ private fun createTabCardViewHolder(
         )
         val pad = (4 * density).toInt()
         setPadding(pad, pad, pad, pad)
-        setBackgroundColor(AndroidColor.parseColor("#0B0F19"))
+        setBackgroundColor(AndroidColor.parseColor("#0A110E"))
     }
 
     val idleTitle = TextView(context).apply {
@@ -389,8 +389,18 @@ private fun createTabCardViewHolder(
         textSize = 9.5f
         isSingleLine = true
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(AndroidColor.WHITE)
-        setBackgroundColor(AndroidColor.parseColor("#15803D"))
+        setTextColor(AndroidColor.parseColor("#F6E2A6"))
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                AndroidColor.parseColor("#0F7657"),
+                AndroidColor.parseColor("#064E3B")
+            )
+        ).apply {
+            cornerRadius = 8f * density
+            setStroke((1.5f * density).toInt(), AndroidColor.parseColor("#E6C67A"))
+        }
+        elevation = 4f * density
         setOnClickListener {
             holderRef?.onSelectTab?.invoke(tabIndex)
             tabManager.openSingleTab(tabIndex)

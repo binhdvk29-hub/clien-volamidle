@@ -235,7 +235,7 @@ fun MainScreen(
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF090D14)),
+            .background(Color(0xFF080C0A)),
         contentWindowInsets = WindowInsets(0, 0, 0, 0)
     ) { innerPadding ->
         Box(
@@ -284,7 +284,7 @@ fun MainScreen(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.65f))
+                                    .background(Color(0xFF040806).copy(alpha = 0.34f))
                                     .clickable { viewModel.toggleSidebar() }
                             )
 
@@ -506,7 +506,13 @@ fun MainScreen(
                     val channelLabel = if (rel.isTestChannel) "Kênh TEST (${rel.repo})" else "Kênh CHÍNH (${rel.repo})"
                     AlertDialog(
                         onDismissRequest = { viewModel.dismissUpdateDialog() },
-                        title = { Text("Cập nhật mới ${rel.tagName}") },
+                        containerColor = Color(0xDB0E1613),
+                        titleContentColor = Color(0xFFF6E2A6),
+                        textContentColor = Color(0xFFF5EFE0),
+                        title = {
+                            com.example.ui.components.ApplyTranslucentDialogWindow(0.28f)
+                            Text("Cập nhật mới ${rel.tagName}")
+                        },
                         text = {
                             Text(
                                 buildString {
