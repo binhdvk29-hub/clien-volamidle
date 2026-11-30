@@ -461,7 +461,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-93"
+        const val SCRIPT_VER = "vlmauto-95"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -890,6 +890,12 @@ class GameAutoPilot(
         val url = wv.url ?: return
         if (url == "about:blank") return
 
+        if (tabCfg.on) {
+            runCatching {
+                wv.onResume()
+                wv.resumeTimers()
+            }
+        }
         val needFull = forceFull || installedUrl[i] != url
         val script = if (needFull) {
             installedUrl[i] = url
@@ -903,7 +909,8 @@ class GameAutoPilot(
     private fun buildPushScript(cfgJson: String, touchMs: Long, immediate: Boolean): String {
         return "(function(){try{var a=window.__vlmAuto;if(a&&a.ver==='" + SCRIPT_VER +
             "'){a.setCfg(" + cfgJson + "," + touchMs + "," + immediate + ");" +
-            (if (immediate) "if(a.orbitTick)try{a.orbitTick();}catch(_eo){}if(a.tick)a.tick();" else "") + "}}catch(e){}})();"
+            (if (immediate) "if(a.orbitTick)try{a.orbitTick();}catch(_eo){}" else "") +
+            "if(a.tick)a.tick();}}catch(e){}})();"
     }
     private fun buildMidnight000000Script(cfgJson: String): String {
         return "(function(){try{var a=window.__vlmAuto;if(a&&a.onMidnight000000)a.onMidnight000000(" + cfgJson + ");}catch(e){}})();"
@@ -945,6 +952,7 @@ class GameAutoPilot(
     if (window.__vlmTickDelayTimer) { clearTimeout(window.__vlmTickDelayTimer); window.__vlmTickDelayTimer = 0; }
     if (window.__vlmOrbitTimer) { clearTimeout(window.__vlmOrbitTimer); clearInterval(window.__vlmOrbitTimer); window.__vlmOrbitTimer = 0; }
     if (window.__vlmAutoBtnTimer) { clearInterval(window.__vlmAutoBtnTimer); window.__vlmAutoBtnTimer = 0; }
+    if (window.__vlmIdleUiTimer) { clearInterval(window.__vlmIdleUiTimer); window.__vlmIdleUiTimer = 0; }
     if (window.__vlmOrbitRelease) window.__vlmOrbitRelease();
   } catch (e0) {}
 
@@ -1682,6 +1690,66 @@ class GameAutoPilot(
     return false;
   }
 
+  var IDLE_COLLAPSE_MS = 12000;
+
+  async function autoCollapseUiIfIdle() {
+    try {
+      if (!A.cfg.on) return false;
+      var nowCol = Date.now();
+      if (window.__isUserTouching || (nowCol - (A.userAt || 0)) < IDLE_COLLAPSE_MS || (nowCol - (A.touchK || 0)) < IDLE_COLLAPSE_MS) return false;
+      var actEl = document.activeElement;
+      if (actEl && (actEl.tagName === 'INPUT' || actEl.tagName === 'TEXTAREA' || actEl.isContentEditable)) return false;
+      if (isModalLocked()) return false;
+      if (isAuthOrProtectedModalOpen()) return false;
+      if (window.__vlmStealth && (window.__vlmStealth.count | 0) > 0) return false;
+
+      var didAny = false;
+      var md = document.getElementById('modal');
+      var pwdEl = document.querySelector('input[type=password]');
+      if (pwdEl && isDomUsable(pwdEl)) return false;
+      if (md && !md.classList.contains('hidden')) {
+        var mdNa = noAccent(md.textContent || '').replace(/\s+/g, ' ').trim();
+        if (mdNa.indexOf('dang nhap') >= 0 || mdNa.indexOf('mat khau') >= 0 || mdNa.indexOf('dang ky') >= 0 || mdNa.indexOf('chon nhan vat') >= 0 || mdNa.indexOf('otp') >= 0 || mdNa.indexOf('ma bao ve') >= 0) return false;
+        await closeModalCleanly(md);
+        didAny = true;
+      }
+
+      var dropIds = ['mswMenu', 'u20pop', 'u20zl'];
+      for (var di = 0; di < dropIds.length; di++) {
+        var de = document.getElementById(dropIds[di]);
+        if (de && !de.classList.contains('hidden')) {
+          try { de.classList.add('hidden'); } catch (eD) {}
+          didAny = true;
+        }
+      }
+
+      var isU20 = !!(document.body && document.body.classList.contains('u20'));
+      if (isU20) {
+        if (document.body.classList.contains('u20win')) {
+          var wx = document.getElementById('u20wx');
+          if (wx) { try { wx.click(); didAny = true; } catch (eWx) {} }
+        }
+        if (document.body.classList.contains('u2bagon')) {
+          var bwx = document.getElementById('u2bwx');
+          if (bwx) { try { bwx.click(); didAny = true; } catch (eBwx) {} }
+        }
+        if (document.body.classList.contains('u2rxw')) {
+          var rwx = document.getElementById('u2rwx');
+          if (rwx) { try { rwx.click(); didAny = true; } catch (eRwx) {} }
+        }
+      } else {
+        var hasCompact = !!(document.body && document.body.classList.contains('compact'));
+        if (!hasCompact) {
+          var cBtn = document.getElementById('compactBtn');
+          if (cBtn && !cBtn.disabled) {
+            try { cBtn.click(); didAny = true; } catch (eCb) {}
+          }
+        }
+      }
+      return didAny;
+    } catch (eCol) {}
+    return false;
+  }
   var canRunHiddenConsumable = function () {
     if (!A.cfg.on) return false;
     if (Date.now() - A.userAt <= 2500) return false;
@@ -1716,19 +1784,22 @@ class GameAutoPilot(
     try {
       var id = '__vlm_stealth_css';
       var st = document.getElementById(id);
-      if (st && st.dataset && st.dataset.ver === '4') return;
+      if (st && st.dataset && st.dataset.ver === '5') return;
       if (!st) {
         st = document.createElement('style');
         st.id = id;
         (document.head || document.documentElement).appendChild(st);
       }
-      if (st.dataset) st.dataset.ver = '4';
+      if (st.dataset) st.dataset.ver = '5';
       var sel = [
         '#modal', '#cModal', '#cfModal', '#confirmModal', '#itemModal', '#detailModal',
         '#popup', '.popup', '.modal', '[role="dialog"]', '[aria-modal="true"]',
         '.confirm', '[data-confirm]', '.modal-backdrop', '.modal-overlay', '.backdrop', '.overlay',
         '.swal2-container', '.sheet', '.drawer',
-        '#u20pop', '.u20-pop', '.u20-more', '.more-menu', '[data-more-pop]',
+        '#mswMenu', '#u20zl', '#u20pop', '.u20-pop', '.u20-more', '.more-menu', '[data-more-pop]',
+        '#panel', '#u2bagw', '#u2rxw', '#u20wh', '#u2bwh', '#u2rwh',
+        'body.__vlm-was-compact #tabs',
+        '#t-log', '#t-char', '#t-skill', '#t-forge', '#t-more',
         '#t-inv', '#t-bag', '#t-tui', '#p-inv', '#p-bag', '#p-tui',
         '#tab-inv', '#tab-bag', '#tab-tui', '#invTab', '#bagTab', '#tuiTab',
         '#invPane', '#bagPane', '#tuiPane', '#invPanel', '#bagPanel',
@@ -1854,8 +1925,20 @@ class GameAutoPilot(
         },
         enter: function () {
           ensureStealthCss();
+          var wasZero = ((this.count | 0) === 0);
           this.count = (this.count | 0) + 1;
           try { document.documentElement.classList.add('__vlm-stealth'); } catch (e) {}
+          if (wasZero) {
+            try {
+              if (document.body && document.body.classList.contains('compact')) {
+                this.restoreCompact = true;
+                document.body.classList.add('__vlm-was-compact');
+                document.body.classList.remove('compact');
+              } else {
+                this.restoreCompact = false;
+              }
+            } catch (eCp0) {}
+          }
           this.startObserver();
         },
         leave: function () {
@@ -1865,6 +1948,13 @@ class GameAutoPilot(
             self.stopObserver();
             setTimeout(function () {
               if (window.__vlmStealth && window.__vlmStealth.count === 0) {
+                try {
+                  if (self.restoreCompact && document.body) {
+                    document.body.classList.add('compact');
+                    document.body.classList.remove('__vlm-was-compact');
+                    self.restoreCompact = false;
+                  }
+                } catch (eCp1) {}
                 self.clearTagged();
                 try { document.documentElement.classList.remove('__vlm-stealth'); } catch (e) {}
               }
@@ -2115,6 +2205,7 @@ class GameAutoPilot(
   async function info() {
     var i = await api('info', {}, 6500);
     if (i && i.ok) {
+      A.infoFailStreak = 0;
       if (!i.mode) {
         var dm = readDomModeFallback();
         if (dm) i.mode = dm;
@@ -2122,6 +2213,7 @@ class GameAutoPilot(
       A.info = i;
       return i;
     }
+    A.infoFailStreak = (A.infoFailStreak | 0) + 1;
     var fb = buildFallbackInfoFromState();
     A.info = fb;
     return fb;
@@ -4507,6 +4599,7 @@ class GameAutoPilot(
       return;
     }
     A.busy = true;
+    A.busySince = Date.now();
     try {
       A.knbSyncUntil = Date.now() + 35000;
       delete A.cool.knb;
@@ -4521,6 +4614,7 @@ class GameAutoPilot(
       }
     } finally {
       A.busy = false;
+      A.busySince = 0;
       if (A.pendingTick) {
         A.pendingTick = false;
         setTimeout(function () { tick().catch(function () {}); }, 250);
@@ -5108,6 +5202,26 @@ class GameAutoPilot(
   }
 
   async function selectTrainingMap(I, targetMapName) {
+    var forceNow0 = !!(A.forceMapSwitchUntil && Date.now() < A.forceMapSwitchUntil);
+    if (!forceNow0 && (isUserControlling(4500) || isModalLocked())) return false;
+    if (!forceNow0 && A.cool.select_map && Date.now() < A.cool.select_map) return false;
+    if (forceNow0 && A.cool.select_map_force && Date.now() < A.cool.select_map_force) return false;
+    if (isAlreadyOnTrainingMap(I, targetMapName)) {
+      A.lastMapSelected = String(targetMapName || '').trim();
+      A.forceMapSwitchUntil = 0;
+      return true;
+    }
+    stealthObj().enter();
+    try {
+      return await _selectTrainingMapImpl(I, targetMapName);
+    } finally {
+      try { var zl0 = document.getElementById('u20zl'); if (zl0) zl0.classList.add('hidden'); } catch (eZl0) {}
+      await closeModalCleanly(document.getElementById('modal'));
+      stealthObj().leave();
+    }
+  }
+
+  async function _selectTrainingMapImpl(I, targetMapName) {
     var rawNA = noAccent(targetMapName || '').replace(/\s+/g, ' ').trim();
     var isViSon = rawNA.indexOf('vi son') >= 0 || rawNA.indexOf('son dao') >= 0;
     var isMacBac = rawNA.indexOf('mac bac') >= 0 || rawNA.indexOf('thao nguyen') >= 0;
@@ -7028,6 +7142,7 @@ class GameAutoPilot(
         return !!(Icheck && Icheck.mode === targetMode);
       };
 
+      stealthObj().enter();
       try {
         var mBtn = findModeTriggerBtn();
         var menu = document.getElementById('mswMenu');
@@ -7094,7 +7209,11 @@ class GameAutoPilot(
             }
           }
         }
-      } catch (eDom) {}
+      } catch (eDom) {
+      } finally {
+        try { var mMenuEnd = document.getElementById('mswMenu'); if (mMenuEnd) mMenuEnd.classList.add('hidden'); } catch (eMe) {}
+        stealthObj().leave();
+      }
       return false;
     }
     // 3. UU TIEN KHUNG GIO: 4 moc Boss Hoang Kim (12:00, 15:30, 19:30, 22:00)
@@ -7504,10 +7623,35 @@ class GameAutoPilot(
 
   async function tick() {
     if (!A.cfg.on) return;
+    var nowTick0 = Date.now();
     if (A.busy) {
-      if (A.saveGraceUntil && Date.now() < A.saveGraceUntil) A.pendingTick = true;
-      return;
+      if (A.busySince && (nowTick0 - A.busySince > 55000)) {
+        A.busy = false;
+        A.busySince = 0;
+        try { var oldBtn = document.getElementById('vlmAuto'); if (oldBtn) oldBtn.remove(); } catch (eWb) {}
+        window.__vlmApiQueue = Promise.resolve();
+        unlockModal();
+        try {
+          if (window.__vlmStealth) {
+            window.__vlmStealth.count = 0;
+            window.__vlmStealth.stopObserver();
+            window.__vlmStealth.clearTagged();
+            window.__vlmStealth.restoreCompact = false;
+          }
+          document.documentElement.classList.remove('__vlm-stealth');
+          if (document.body && document.body.classList.contains('__vlm-was-compact')) {
+            document.body.classList.remove('__vlm-was-compact');
+            document.body.classList.add('compact');
+          }
+        } catch (eWs) {}
+        note('[Auto] Phat hien treo tac vu >55s -> tu dong go ket & quet lai');
+      } else {
+        if (A.saveGraceUntil && nowTick0 < A.saveGraceUntil) A.pendingTick = true;
+        return;
+      }
     }
+    var isUrgentTick = !!(A.immediate || A.pendingTick || (A.saveGraceUntil && nowTick0 < A.saveGraceUntil));
+    if (!isUrgentTick && A.lastTickStartAt && (nowTick0 - A.lastTickStartAt < 5000)) return;
     if (isUserControlling(1500)) return;
     var curTradeDay = vnTradeDay();
     if (curTradeDay !== A.lastTradeDay) {
@@ -7553,6 +7697,7 @@ class GameAutoPilot(
     var ingame = hasRecentSt || hasHudDom;
     if (ingame) {
       await closeStaleModalIfNeeded();
+      await autoCollapseUiIfIdle();
     }
 
     if (hasRecentSt && (A.st.v | 0) > 0 && (A.st.v | 0) < 990) {
@@ -7568,9 +7713,17 @@ class GameAutoPilot(
     if (!A.immediate && A.immUntil <= Date.now() && Date.now() - A.started < 2500) return;
 
     A.busy = true;
+    A.busySince = Date.now();
+    A.lastTickStartAt = A.busySince;
     try {
       var I0 = await info();
       if (!I0) return;
+      if (A.cfg.on && (A.infoFailStreak | 0) >= 5 && !isUserControlling(15000)) {
+        A.infoFailStreak = 0;
+        note('[Auto] Phat hien tab ngam mat phan hoi cau game 5 nhip -> tu dong tai lai tab de khoi phuc');
+        setTimeout(function () { try { location.reload(); } catch (eRl) {} }, 400);
+        return;
+      }
       syncDailyDoneFlags(I0);
       logDailyChecklist(I0, !!(A.saveGraceUntil && Date.now() < A.saveGraceUntil));
 
@@ -9207,6 +9360,7 @@ class GameAutoPilot(
     window.__vlmTickDelayTimer = 0;
     tick().catch(function () {});
     window.__vlmTickTimer = setInterval(function () { tick().catch(function () {}); }, 15000);
+    window.__vlmIdleUiTimer = setInterval(function () { autoCollapseUiIfIdle().catch(function () {}); }, 5000);
   }, __tabPhaseMs);
   window.__vlmOrbitTimer = setTimeout(scheduleNextOrbitTick, 250);
   return 'installed';
@@ -9221,7 +9375,7 @@ class GameAutoPilot(
                     function norm(s) {
                         return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/\s+/g, ' ').trim();
                     }
-                    var want = norm('');
+                    var want = norm('$safeTarget');
                     if (want.indexOf('vi son dao') >= 0) want = 'vi son dao';
                     else want = 'mac bac thao nguyen';
 

@@ -1529,6 +1529,40 @@ object GameScriptInjector {
         (function() {
             window.__targetFrameIntervalMs = $intervalMs;
             window.__isEmulatorEnv = $isEmulator;
+            (function() {
+                if (window.__vlmNativeMaskInstalled) return;
+                window.__vlmNativeMaskInstalled = true;
+                try {
+                    var origToStr = Function.prototype.toString;
+                    var masked = new WeakMap();
+                    window.__vlmMaskNative = function(fn, fnName) {
+                        if (typeof fn === 'function') {
+                            masked.set(fn, 'function ' + (fnName || fn.name || '') + '() { [native code] }');
+                        }
+                        return fn;
+                    };
+                    var maskedToString = function toString() {
+                        if (typeof this === 'function' && masked.has(this)) {
+                            return masked.get(this);
+                        }
+                        return origToStr.call(this);
+                    };
+                    masked.set(maskedToString, 'function toString() { [native code] }');
+                    Function.prototype.toString = maskedToString;
+
+                    var curRaf = window.requestAnimationFrame;
+                    if (typeof curRaf === 'function') window.__vlmMaskNative(curRaf, 'requestAnimationFrame');
+                    Object.defineProperty(window, 'requestAnimationFrame', {
+                        configurable: true,
+                        enumerable: true,
+                        get: function() { return curRaf; },
+                        set: function(fn) {
+                            curRaf = (typeof fn === 'function') ? window.__vlmMaskNative(fn, 'requestAnimationFrame') : fn;
+                        }
+                    });
+                } catch (eMask) {}
+            })();
+
             if (window.__fpsThrottlerInjected) return;
             window.__fpsThrottlerInjected = true;
 

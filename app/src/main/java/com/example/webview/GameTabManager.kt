@@ -299,13 +299,8 @@ class GameTabManager(
         if (!active) {
             return WebView.RENDERER_PRIORITY_WAIVED to true
         }
-        val visible = !isAppInBackgroundFlag && visibleTabsInLayout.contains(tabIndex)
-        return if (visible) {
-            WebView.RENDERER_PRIORITY_IMPORTANT to false
-        } else {
-            val waiveWhenHidden = (isConstrainedMemory || hasRecoveredFromOom) && !isAppInBackgroundFlag
-            WebView.RENDERER_PRIORITY_BOUND to waiveWhenHidden
-        }
+        // Giu quyen uu tien cao cho tat ca tab dang hoat dong (ke ca tab an) de Android/Chromium khong dong bang JS
+        return WebView.RENDERER_PRIORITY_IMPORTANT to false
     }
 
     private fun applyRendererPriority(tabIndex: Int, wv: WebView) {
@@ -1796,6 +1791,7 @@ class GameTabManager(
                         if (currentStats?.state == TabLifecycleState.IN_GAME &&
                             wv.url != null && wv.url != "about:blank"
                         ) {
+                            wakeWebViewForAutomation(i, wv)
                             if (now - lastScanHeartbeatMs[i] > HEARTBEAT_STALE_MS) {
                                 lastScanHeartbeatMs[i] = now
                                 updateStatus(i, "⚠️ Mất phản hồi kéo dài, đang tự kết nối lại...")
