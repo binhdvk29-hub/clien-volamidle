@@ -461,7 +461,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-95"
+        const val SCRIPT_VER = "vlmauto-96"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -2219,17 +2219,35 @@ class GameAutoPilot(
     return fb;
   }
 
-  async function troThu(I) {
+  async function troThu(I) {
     if (A.cfg.thapNeDon) return;
     var dt = I.dt || {};
-    var can = (A.cfg.dt && (!dt.auto || !I.autoLdt)) || (A.cfg.st && !I.autoSt);
-    if (!can || !ready('tt', 60000)) return;
-    var r = await api('troThu', { dt: !!A.cfg.dt, ldt: !!A.cfg.dt, st: !!A.cfg.st });
-    if (r && r.ok && r.bat && r.bat.length) {
-      var ten = { dt: 'Dã Tẩu tự trả / nhận', ldt: 'tự dùng Lệnh Bài Dã Tẩu', st: 'tự gọi Sát Thủ' };
-      var ds = [];
-      for (var i = 0; i < r.bat.length; i++) if (ten[r.bat[i]]) ds.push(ten[r.bat[i]]);
-      note('bật Trợ thủ: ' + ds.join(', '));
+    var dtMax = (dt.max | 0) > 0 ? (dt.max | 0) : 200;
+    var dtRemZero = (typeof dt.con === 'number' && dt.con <= 0);
+    var dtDoneNow = !!(dt.du || dtRemZero || ((dt.today | 0) >= dtMax && ((I.ldt | 0) <= 0 || dtRemZero)));
+    var dtStallNow = !!(A.cool.dt_stall_skip && Date.now() < A.cool.dt_stall_skip);
+    var dtPendingNow = !!(!I._fallback && A.cfg.dt && (I.lvl | 0) >= 20 && !dtDoneNow && !dtStallNow);
+    var wantDt = !!A.cfg.dt;
+    var wantSt = !!(A.cfg.st && !dtPendingNow);
+    var needTurnOn = (wantDt && (!dt.auto || !I.autoLdt)) || (wantSt && !I.autoSt);
+    var needTurnOff = (!wantDt && !!dt.auto) || (!wantSt && !!I.autoSt);
+    var stFlipped = (typeof A.ttLastStState === 'boolean' && A.ttLastStState !== wantSt);
+    var ttCoolMs = (needTurnOff || stFlipped) ? 3000 : 60000;
+    if ((!needTurnOn && !needTurnOff) || !ready('tt', ttCoolMs)) return;
+    var r = await api('troThu', { dt: wantDt, ldt: wantDt, st: wantSt });
+    if (r && r.ok) {
+      A.ttLastStState = wantSt;
+      if (r.bat && r.bat.length) {
+        var ten = { dt: 'Dã Tẩu tự trả / nhận', ldt: 'tự dùng Lệnh Bài Dã Tẩu', st: 'tự gọi Sát Thủ' };
+        var ds = [];
+        for (var i = 0; i < r.bat.length; i++) if (ten[r.bat[i]]) ds.push(ten[r.bat[i]]);
+        if (ds.length) note('bật Trợ thủ: ' + ds.join(', '));
+      } else if (needTurnOff) {
+        var tat = [];
+        if (!wantDt && dt.auto) tat.push('Dã Tẩu');
+        if (!wantSt && I.autoSt) tat.push('Sát Thủ');
+        if (tat.length) note('tắt Trợ thủ: ' + tat.join(', '));
+      }
     }
   }
 
@@ -7286,7 +7304,8 @@ class GameAutoPilot(
       A.stIdleSince = 0;
     }
     A.stLastLb = (I.lb | 0);
-    if (A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong() && !dtCon && mode === 'quest' && !I.sat && !I.dg && !I.dead) {
+    var stHelperReady = !!(I.autoSt || A.ttLastStState === true);
+    if (A.cfg.st && stHelperReady && lv >= 20 && (I.lb | 0) > 0 && !stXong() && !dtCon && mode === 'quest' && !I.sat && !I.dg && !I.dead) {
       if (!A.stIdleSince) A.stIdleSince = now;
       else if (now - A.stIdleSince > 45000) {
         dayAdd('stx', 1);
@@ -7384,18 +7403,20 @@ class GameAutoPilot(
       return { checked: false, entered: isInTbkNow(), exhausted: false, summary: '' };
     }
     // Thu tu: Neu Chi Leo Thap -> 'tower'.
-    // Nguoc lai: (1) Da Tau, Sat Thu / PLD -> (2) Pho Ban -> (3) Thien Bao Kho -> (4) Luyen Cong hoac Leo Thap
+    // Nguoc lai: (1) Da Tau -> (2) Sat Thu / PLD -> (3) Pho Ban -> (4) Thong Thien Thap (TBK) -> (5) Luyen Cong hoac Leo Thap
     var want = forceOnlyTower
       ? 'tower'
-      : ((dtCon || stCon || pldCon)
+      : (dtCon
           ? 'quest'
-          : (pbCon
-              ? 'dg'
-              : (tbkCon
-                  ? 'tbk'
-                  : (afterFarmActive
-                      ? 'farm'
-                      : (afterTowerActive ? 'tower' : null)))));
+          : ((stCon || pldCon)
+              ? 'quest'
+              : (pbCon
+                  ? 'dg'
+                  : (tbkCon
+                      ? 'tbk'
+                      : (afterFarmActive
+                          ? 'farm'
+                          : (afterTowerActive ? 'tower' : null))))));
     var prev = prevGet();
 
     if (want === 'tower' && (inTowerRightNow || mode === 'tower')) {
@@ -7592,6 +7613,11 @@ class GameAutoPilot(
       var dtCon = !!(I && I.ok && I.dt) && !t.du && ((t.today | 0) < dtMax || (((I.ldt | 0) > 0) && ((t.con | 0) > 0)));
       if (dtCon) acts.push('DaTau(' + (t.today | 0) + '/' + dtMax + ')');
       else if (I && I.ok && I.dt) done.push('DaTau');
+    }
+    if (A.cfg.st && lv >= 20) {
+      var stDoneRep = stXong() || !!(I && (I.stDu || I.satDu || (typeof I.stCon === 'number' && I.stCon <= 0) || (typeof I.satCon === 'number' && I.satCon <= 0)));
+      if (stDoneRep) done.push('SatThu');
+      else if (I && (I.lb | 0) > 0) acts.push('SatThu(' + (I.lb | 0) + ')');
     }
     if (A.cfg.pb) {
       if (pbXong()) done.push('PhoBan');

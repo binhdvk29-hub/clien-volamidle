@@ -332,10 +332,12 @@ fun AutoConfigDialog(
                         }
                     }
 
-                    // 2. Chuỗi hoạt động ngày theo thứ tự: Dã Tẩu, Sát Thủ -> Phó Bản -> Thiên Bảo Khố
-                    val dtStChecked = draft.dt || draft.st
-                    AutoCheckRow("Dã Tẩu, Sát Thủ", dtStChecked, "auto_check_dt_st") { checked ->
-                        draft = draft.copy(dt = checked, st = checked)
+                    // 2. Chuỗi hoạt động ngày theo thứ tự: Dã Tẩu -> Sát Thủ -> Phó Bản -> Thông Thiên Tháp (Thiên Bảo Khố)
+                    AutoCheckRow("Dã Tẩu", draft.dt, "auto_check_dt") {
+                        draft = draft.copy(dt = it)
+                    }
+                    AutoCheckRow("Sát Thủ", draft.st, "auto_check_st") {
+                        draft = draft.copy(st = it)
                     }
                     AutoCheckRow("Mua LBDT", draft.ldtMua, "auto_check_ldtMua") {
                         draft = draft.copy(ldtMua = it)
@@ -438,7 +440,7 @@ fun AutoConfigDialog(
 
                     // 3. Ưu tiên sau khi hết hoạt động: Luyện Công (+ Chọn map) HOẶC Leo Tháp (Xa em ra / Bình thường)
                     AutoCheckRow(
-                        label = "Ưu tiên sau khi hết hoạt động (Dã Tẩu, Phó Bản, Thiên Bảo Khố)",
+                        label = "Ưu tiên sau khi hết hoạt động (Dã Tẩu, Sát Thủ, Phó Bản, Thiên Bảo Khố)",
                         checked = draft.afterDailyEnabled,
                         testTag = "auto_check_afterDailyEnabled"
                     ) { enabled ->
@@ -639,7 +641,7 @@ fun AutoConfigDialog(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "• Thứ tự khi tích đủ: Dã Tẩu, Sát Thủ → Phó Bản → Thiên Bảo Khố (auto in-game) → Luyện Công (chọn map) hoặc Leo Tháp (Xa em ra / Bình thường).\n• Chỉ Leo Tháp: bỏ qua chuỗi hoạt động & dừng tự uống bình buff; vẫn nhận việc ngày nền chưa xong.",
+                                text = "• Thứ tự khi tích đủ: Dã Tẩu → Sát Thủ → Phó Bản → Thiên Bảo Khố (Thông Thiên Tháp) → Luyện Công (chọn map) hoặc Leo Tháp (Xa em ra / Bình thường). Bỏ tích mục nào sẽ tự bỏ qua mục đó.\n• Chỉ Leo Tháp: bỏ qua chuỗi hoạt động & dừng tự uống bình buff; vẫn nhận việc ngày nền chưa xong.",
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 9.sp,
                                 modifier = Modifier.padding(top = 3.dp)
