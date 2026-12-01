@@ -461,7 +461,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-96"
+        const val SCRIPT_VER = "vlmauto-97"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -5717,9 +5717,9 @@ class GameAutoPilot(
         }
         if (!qBtn) return failOut;
         try { qBtn.click(); } catch (eQ0) { try { dispatchRealUiClick(qBtn); } catch (eQ1) {} }
-        var wEnd = Date.now() + 1800;
+        var wEnd = Date.now() + 3200;
         while (Date.now() < wEnd) {
-          await sleep(100);
+          await sleep(120);
           root = getQuestRoot();
           if (root) {
             try { stealthObj().hideNode(root); } catch (eH) {}
@@ -5734,7 +5734,7 @@ class GameAutoPilot(
       var pbTab = findPbItem(root);
       if (pbTab) {
         try { pbTab.click(); } catch (eP0) { try { dispatchRealUiClick(pbTab); } catch (eP1) {} }
-        await sleep(340);
+        await sleep(550);
       }
       root = getQuestRoot() || root;
       var txt = noAccent(root.textContent || '').replace(/\s+/g, ' ').trim();
@@ -7000,18 +7000,33 @@ class GameAutoPilot(
           A.pbOut = 0;
         } else if (!A.pbOut) {
           A.pbOut = now;
-        } else if ((ltOk && (now - A.pbOut > 18000)) || (now - A.pbOut > 40000)) {
-          dayAdd('pbx', 1);
-          A.pbOut = 0;
-          A.pbStartedAt = 0;
-          note('xong phó bản hôm nay (hết lượt) → chuyển tiếp hoạt động');
-        } else if (now - A.pbOut > 10000 && ready('pb_probe', 90000)) {
+        } else if (now - A.pbOut > 15000 && ready('pb_probe', 45000)) {
           var pbProbeRes = await probeDungeonInQuestTab();
           if (pbProbeRes && pbProbeRes.checked && pbProbeRes.exhausted) {
             dayAdd('pbx', 1);
+            delete A.cool.pb_soft_skip;
             A.pbOut = 0;
             A.pbStartedAt = 0;
-            note('Xac minh Nhiem vu -> Pho ban het luot -> chuyen tiep hoat dong');
+            note('Xác minh Nhiệm vụ -> Phó bản hết lượt -> chuyển tiếp hoạt động');
+          } else if (pbProbeRes && pbProbeRes.checked && !pbProbeRes.exhausted && (now - A.pbOut > 55000)) {
+            A.cool.pb_soft_skip = now + 6 * 60000;
+            A.pbOut = 0;
+            A.pbStartedAt = 0;
+            note('Phó Bản còn lượt nhưng chưa vào được sau 55s (lag/kẹt đường) -> tạm nghỉ 6p rồi thử lại');
+          }
+        } else if ((ltOk && (now - A.pbOut > 55000)) || (now - A.pbOut > 75000)) {
+          var pbProbeFinal = await probeDungeonInQuestTab();
+          if (pbProbeFinal && pbProbeFinal.checked && pbProbeFinal.exhausted) {
+            dayAdd('pbx', 1);
+            delete A.cool.pb_soft_skip;
+            A.pbOut = 0;
+            A.pbStartedAt = 0;
+            note('Xác minh Nhiệm vụ -> Phó bản hết lượt hôm nay -> chuyển tiếp hoạt động');
+          } else {
+            A.cool.pb_soft_skip = now + 6 * 60000;
+            A.pbOut = 0;
+            A.pbStartedAt = 0;
+            note('Chưa xác nhận hết lượt Phó Bản sau 55s -> tạm bỏ qua 6p để quét lại (không khóa cả ngày)');
           }
         }
       }
@@ -7280,6 +7295,9 @@ class GameAutoPilot(
       if (!forceOnlyTower) {
         var hasMissedDt = !!(A.cfg.dt && lv >= 20 && !t.du && !dtStalled30m && ((t.today | 0) < (t.max | 0) || ((I.ldt | 0) > 0 && (t.con | 0) > 0)));
         var hasMissedPb = !!(A.cfg.pb && !pbXong() && !pbOver3h);
+        if (hasMissedPb && A.cool.pb_soft_skip && now >= A.cool.pb_soft_skip) {
+          delete A.cool.pb_soft_skip;
+        }
         if ((hasMissedDt || hasMissedPb) && (mode === 'tower' || mode === 'farm')) {
           note('quét 10p: phát hiện còn lượt ' + (hasMissedDt ? 'Dã Tẩu' : 'Phó Bản') + ' → ưu tiên xử lý');
         }
@@ -7331,7 +7349,8 @@ class GameAutoPilot(
       A.pldIdleSince = 0;
     }
     var pldCon = !pldSkipped && pldRawCon;
-    var pbCon = A.cfg.pb && !pbXong() && !pbOver3h;
+    var pbSoftSkipped = !!(A.cool.pb_soft_skip && now < A.cool.pb_soft_skip);
+    var pbCon = A.cfg.pb && !pbXong() && !pbOver3h && !pbSoftSkipped;
     var tbkEnabled = !forceOnlyTower && !!A.cfg.tbk;
     var inTbkRightNow = isInTbkNow();
     inTowerRightNow = isInTowerNow();
