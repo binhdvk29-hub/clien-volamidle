@@ -461,7 +461,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-97"
+        const val SCRIPT_VER = "vlmauto-98"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -3128,7 +3128,7 @@ class GameAutoPilot(
           var clickNode = n;
           if (clickNode.parentElement && clickNode.parentElement !== rootEl) {
             var pr = clickNode.parentElement.getBoundingClientRect ? clickNode.parentElement.getBoundingClientRect() : null;
-            if (pr && pr.width <= __sm.maxSlot && pr.height <= __sm.maxSlot && isPlainStackCount(clickNode.parentElement.textContent || '')) {
+            if (pr && pr.width <= 180 && pr.height <= 180 && isPlainStackCount(clickNode.parentElement.textContent || '')) {
               clickNode = clickNode.parentElement;
             }
           }
@@ -7567,6 +7567,8 @@ class GameAutoPilot(
         var lbDoneNow = dayGet('lb') >= lbCap || ((I.lbMax | 0) > 0 && (I.lbMua | 0) >= (I.lbMax | 0));
         if (lbDoneNow) dayAdd('lbDone', 1);
       }
+      var pbConApi = (typeof I.pbCon === 'number' && I.pbCon > 0) || (typeof I.dgCon === 'number' && I.dgCon > 0) || (typeof I.dgLeft === 'number' && I.dgLeft > 0) || (I.pb && typeof I.pb.con === 'number' && I.pb.con > 0);
+      if (pbConApi && pbXong()) { try { var whoPb = dayWho(); localStorage.removeItem('vlm_auto_' + (whoPb ? whoPb + '_' : '') + 'pbx'); localStorage.removeItem('vlm_auto_pbx'); } catch (ePbR) {} }
       if (A.cfg.pb && !pbXong()) {
         var pbHetNow = (typeof I.pbCon === 'number' && I.pbCon <= 0) ||
           (typeof I.dgCon === 'number' && I.dgCon <= 0) ||
