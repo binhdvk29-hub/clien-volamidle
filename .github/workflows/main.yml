@@ -64,11 +64,23 @@ jobs:
             gradle assembleRelease --no-daemon
           fi
 
+      - name: Extract app versionName
+        id: ver
+        run: |
+          GRADLE_APP=$(find . -maxdepth 4 -path "*/app/build.gradle.kts" -type f | head -n 1)
+          VER=$(grep -E 'versionName\s*=' "$GRADLE_APP" | head -n 1 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | tail -n 1)
+          if [ -z "$VER" ]; then
+            echo "Cannot extract versionName from $GRADLE_APP" >&2
+            exit 1
+          fi
+          echo "Extracted version: $VER"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+
       - name: Publish Release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v5.5.9
-          name: "Vo Lam Idle v5.5.9"
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: "Vo Lam Idle v${{ steps.ver.outputs.version }}"
           files: "**/app/build/outputs/apk/release/*.apk"
           make_latest: true
         env:
