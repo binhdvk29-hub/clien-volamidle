@@ -167,7 +167,7 @@ object DeviceProfiler {
 
     fun autoFpsThresholdTabCount(): Int = when {
         isEmulator -> 2
-        isCloudPhone -> 3
+        isCloudPhone -> 5
         else -> 3
     }
 }
