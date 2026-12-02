@@ -461,7 +461,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-100"
+        const val SCRIPT_VER = "vlmauto-101"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -1576,20 +1576,20 @@ class GameAutoPilot(
   function findGameNavButton(kind) {
     var cfgMap = {
       quest: {
-        ids: ['questBtn', 'nvBtn', 'btnQuest', 'btnNv', 'u20quest', 'u20nv', 'tabQuest', 'tabNv'],
-        attrSel: '[data-tab*="quest" i], [data-tab*="nv" i], [data-open*="quest" i], [title*="Nhiệm vụ" i], [aria-label*="Nhiệm vụ" i]',
-        exact: ['nhiem vu', 'nv'],
+        ids: ['questBtn', 'nvBtn', 'btnQuest', 'btnNv', 'u20quest', 'u20nv', 'tabQuest', 'tabNv', 'actBtn'],
+        attrSel: '[data-u="quest"], [data-t="quest"], [data-tab*="quest" i], [data-tab*="nv" i], [data-open*="quest" i], [title*="Chỉ nam nhiệm vụ" i], [title*="Nhiệm vụ" i], [aria-label*="Nhiệm vụ" i]',
+        exact: ['nhiem vu', 'nv', 'nhiem vu · pho ban'],
         starts: ['nhiem vu']
       },
       guild: {
         ids: ['guildBtn', 'bangBtn', 'btnBang', 'u20guild', 'u20bang', 'tabGuild', 'tabBang'],
-        attrSel: '[data-tab*="guild" i], [data-tab*="bang" i], [data-open*="guild" i], [data-open*="bang" i], [title*="Bang hội" i], [aria-label*="Bang hội" i]',
+        attrSel: '[data-u="guild"], [data-t="guild"], [data-tab*="guild" i], [data-tab*="bang" i], [data-open*="guild" i], [data-open*="bang" i], [title*="Bang hội" i], [aria-label*="Bang hội" i]',
         exact: ['bang hoi', 'bang'],
         starts: ['bang hoi']
       },
       bag: {
         ids: ['invBtn', 'bagBtn', 'btnInv', 'btnBag', 'u20inv', 'u20bag', 'tabInv', 'tabBag'],
-        attrSel: '[data-tab*="inv" i], [data-tab*="bag" i], [data-open*="inv" i], [title*="Hành trang" i], [aria-label*="Hành trang" i]',
+        attrSel: '[data-u="inv"], [data-t="inv"], [data-tab*="inv" i], [data-tab*="bag" i], [data-open*="inv" i], [title*="Hành trang" i], [aria-label*="Hành trang" i]',
         exact: ['hanh trang', 'tui do', 'tui'],
         starts: ['hanh trang', 'tui do']
       }
@@ -1607,7 +1607,7 @@ class GameAutoPilot(
       }
     } catch (eAt) {}
 
-    var all = document.querySelectorAll('#u20bar > *, #u20bar button, #tabs > *, #tabs button, #u20pop button, .u20-pop button, .more-menu button, [data-more-pop] button, button, [role="button"], [role="tab"], a');
+    var all = document.querySelectorAll('#u20menu button, #u20bar > *, #u20bar button, #tabs > *, #tabs button, #u20pop button, .u20-pop button, .more-menu button, [data-more-pop] button, button, [role="button"], [role="tab"], a');
     var cap = Math.min(all.length, 380);
     var fallback = null;
     for (var i = 0; i < cap; i++) {
@@ -5457,7 +5457,7 @@ class GameAutoPilot(
         var bt = cleanUiLabel(rawB);
         if (bt === 'vao thien bao kho' || bt === 'vao bao kho') continue;
         if (bt === 'vao' || bt === 'vao pho ban' || bt === 'khieu chien' || bt === 'bat dau' || bt === 'tao phong' ||
-            /^vao\s+[1-9]\d*\s*\/\s*\d+/.test(rawB)) {
+            /\bvao\b[^0-9]{0,12}[1-9]\d*\s*\/\s*\d+/.test(rawB)) {
           return false;
         }
       }
@@ -5687,6 +5687,8 @@ class GameAutoPilot(
     var findPbItem = function (root) {
       if (!root) return null;
       try { root.scrollTop = 0; } catch (eSc) {}
+      var directDg = root.querySelector('#actTabs [data-a="dg"], [data-act="dg"], [data-a="dg"]');
+      if (directDg && isShown(directDg) && !directDg.disabled) return directDg;
       var els = root.querySelectorAll('button, [role="tab"], [role="button"], .tab, .qtab, li, a, div');
       var cap = Math.min(els.length, 320);
       for (var i = 0; i < cap; i++) {
@@ -5702,8 +5704,10 @@ class GameAutoPilot(
     };
 
     var prevTabBtn = document.querySelector('#tabs .on, #tabs .active, #tabs [aria-selected="true"], #u20bar .on, #u20bar .active');
+    var wasU20WinOpen = !!(document.body && document.body.classList && document.body.classList.contains('u20win'));
     var openedMoreBtnDg = null;
-    var qBtn = findQuestTabBtn();
+    var actBtnEl = document.getElementById('actBtn');
+    var qBtn = (actBtnEl && isShown(actBtnEl) && !actBtnEl.disabled) ? actBtnEl : findQuestTabBtn();
 
     lockModal(12000);
     stealthObj().enter();
@@ -5736,6 +5740,15 @@ class GameAutoPilot(
       if (!root) return failOut;
 
       var pbTab = findPbItem(root);
+      if (!pbTab) {
+        var actSub = root.querySelector('[data-qt="act"]');
+        if (actSub && isShown(actSub) && !actSub.disabled) {
+          try { actSub.click(); } catch (eAct0) { try { dispatchRealUiClick(actSub); } catch (eAct1) {} }
+          await sleep(220);
+          root = getQuestRoot() || root;
+          pbTab = findPbItem(root);
+        }
+      }
       if (pbTab) {
         try { pbTab.click(); } catch (eP0) { try { dispatchRealUiClick(pbTab); } catch (eP1) {} }
         var pbWaitEnd = Date.now() + 1200;
@@ -5743,7 +5756,7 @@ class GameAutoPilot(
           await sleep(150);
           var rChk = getQuestRoot() || root;
           var tChk = noAccent(rChk.textContent || '').replace(/\s+/g, ' ').trim();
-          if (/\bcap\s*\d+/.test(tChk) || tChk.indexOf('duoc vuong') >= 0 || /\bvao\s*\d+\s*\/\s*\d+/.test(tChk) || tChk.indexOf('het luot') >= 0) {
+          if (/\bcap\s*\d+/.test(tChk) || tChk.indexOf('duoc vuong') >= 0 || /\bvao\b[^0-9]{0,12}\d+\s*\/\s*\d+/.test(tChk) || tChk.indexOf('het luot') >= 0) {
             await sleep(200);
             break;
           }
@@ -5751,13 +5764,13 @@ class GameAutoPilot(
       }
       root = getQuestRoot() || root;
       var txt = noAccent(root.textContent || '').replace(/\s+/g, ' ').trim();
-      var hasCardMarker = /\bcap\s*\d+/.test(txt) || txt.indexOf('duoc vuong') >= 0 || /\b\d+\s*phong\b/.test(txt) || /\bvao\s*\d+\s*\/\s*\d+/.test(txt) || txt.indexOf('tao phong') >= 0;
+      var hasCardMarker = /\bcap\s*\d+/.test(txt) || txt.indexOf('duoc vuong') >= 0 || /\b\d+\s*phong\b/.test(txt) || /\bvao\b[^0-9]{0,12}\d+\s*\/\s*\d+/.test(txt) || txt.indexOf('tao phong') >= 0;
       if (!txt || !hasCardMarker) return failOut;
       if (txt.indexOf('tin vat thien bao kho') >= 0 || /\d+\s*\/\s*(60|120)\s*phut/.test(txt)) return failOut;
 
       var hasRemainText = /con\s+[1-9]\d*\s*\/\s*\d+/.test(txt) ||
         /[1-9]\d*\s*\/\s*\d+\s*luot/.test(txt) ||
-        /\bvao\s+[1-9]\d*\s*\/\s*\d+/.test(txt);
+        /\bvao\b[^0-9]{0,12}[1-9]\d*\s*\/\s*\d+/.test(txt);
       var hasEnabledEnterBtn = false;
       var btns = root.querySelectorAll('button, [role="button"], .btn');
       for (var bi = 0; bi < Math.min(btns.length, 140); bi++) {
@@ -5767,7 +5780,7 @@ class GameAutoPilot(
         var bt = cleanUiLabel(rawB);
         if (bt === 'vao thien bao kho' || bt === 'vao bao kho') continue;
         if (bt === 'vao' || bt === 'vao pho ban' || bt === 'khieu chien' || bt === 'bat dau' || bt === 'tao phong' ||
-            /^vao\s+[1-9]\d*\s*\/\s*\d+/.test(rawB)) {
+            /\bvao\b[^0-9]{0,12}[1-9]\d*\s*\/\s*\d+/.test(rawB)) {
           hasEnabledEnterBtn = true;
           break;
         }
@@ -5792,6 +5805,10 @@ class GameAutoPilot(
           await closeModalCleanly(mdEnd);
         } else if (prevTabBtn && prevTabBtn.isConnected && prevTabBtn !== qBtn) {
           try { prevTabBtn.click(); } catch (ePr) {}
+        }
+        if (!wasU20WinOpen && document.body && document.body.classList && document.body.classList.contains('u20win')) {
+          var u20Close = document.getElementById('u20wx');
+          if (u20Close) { try { u20Close.click(); } catch (eU20x) {} }
         }
         if (openedMoreBtnDg && openedMoreBtnDg.isConnected) {
           var popDg = document.querySelector('#u20pop, .u20-pop, .u20-more, .more-menu, [data-more-pop]');
@@ -8385,7 +8402,7 @@ class GameAutoPilot(
   function findGameAutoButton() {
     try {
       var md = document.getElementById('modal');
-      var directIds = ['autoBtn', 'bAuto', 'btnAuto', 'u20auto', 'autoAtk', 'atkAuto', 'tAuto', 'autoPlay', 'btnTuDanh', 'tuDanhBtn', 'u20Auto'];
+      var directIds = ['ctrlBtn', 'autoBtn', 'bAuto', 'btnAuto', 'u20auto', 'autoAtk', 'atkAuto', 'tAuto', 'autoPlay', 'btnTuDanh', 'tuDanhBtn', 'u20Auto'];
       for (var i = 0; i < directIds.length; i++) {
         var el = document.getElementById(directIds[i]);
         if (el && isVis(el) && !el.disabled && (!md || !md.contains(el))) return el;
@@ -8456,6 +8473,12 @@ class GameAutoPilot(
         if (typeof A.info.autoAtk === 'boolean') return A.info.autoAtk ? 'on' : 'off';
       }
       if (!btn) return 'unknown';
+
+      var titleNA = noAccent(btn.getAttribute ? (btn.getAttribute('title') || '') : '');
+      if (btn.id === 'ctrlBtn' || titleNA.indexOf('tu dieu khien') >= 0 || titleNA.indexOf('tu dong danh') >= 0) {
+        if (btn.classList && btn.classList.contains('on')) return 'on';
+        if (titleNA.indexOf('tu dieu khien') >= 0 || (btn.classList && !btn.classList.contains('on'))) return 'off';
+      }
 
       var ap = btn.getAttribute && btn.getAttribute('aria-pressed');
       if (ap === 'true') return 'on';
