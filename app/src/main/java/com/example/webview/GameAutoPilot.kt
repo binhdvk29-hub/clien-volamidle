@@ -1,4 +1,4 @@
-﻿package com.example.webview
+package com.example.webview
 
 import android.os.Handler
 import android.os.Looper
@@ -194,9 +194,9 @@ data class AutoConfig(
                     function noAcc(s) {
                         return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
                     }
-                    var want = noAcc('');
-                    if (want.indexOf('Vi sơn đảo') >= 0) want = 'Vi sơn đảo';
-                    else want = 'Mạc Bắc Thảo Nguyên';
+                    var want = noAcc('$safeTarget');
+                    if (want.indexOf('vi son') >= 0 || want.indexOf('son dao') >= 0) want = 'vi son dao';
+                    else want = 'mac bac thao nguyen';
 
                     function realTap(el) {
                         if (!el) return false;
@@ -461,7 +461,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 5L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-98"
+        const val SCRIPT_VER = "vlmauto-99"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -1239,13 +1239,6 @@ class GameAutoPilot(
         JSON.stringify({ d: dayIdForKey(k), n: Math.min(max, dayGet(k) + Math.floor(Math.min(n, max))) }));
       return true;
     } catch (e) { return false; }
-  };
-
-  var dayClear = function (k) {
-    try {
-      localStorage.removeItem(dayKey(k));
-      localStorage.removeItem('vlm_auto_' + k);
-    } catch (e) {}
   };
 
   function normalizeOrbitStyleJs(raw) {
@@ -2088,13 +2081,6 @@ class GameAutoPilot(
       return localStorage.getItem(towerLockKey()) === '1' || localStorage.getItem('vlm_auto_tower_lock') === '1';
     } catch (e) { return false; }
   };
-
-  var dayClear = function (k) {
-    try {
-      localStorage.removeItem(dayKey(k));
-      localStorage.removeItem('vlm_auto_' + k);
-    } catch (e) {}
-  };
   var towerLockSet = function (on) {
     try {
       var k = towerLockKey();
@@ -2318,7 +2304,7 @@ class GameAutoPilot(
     // Dạng đơn vị: d/ngay, h/g/gio, m/p/phut, s/giay (ví dụ: 4m, 7h, 18h, 1h30m, 45s)
     var totalMs = 0;
     var matched = false;
-    var re = /(\d+)\s*(ngay|d|gio|h|g|phut|m|p|giay|s)/g;
+    var re = /(\d+)\s*(ngay|d|gio|h|g|phut|m|p|giay|s)(?![a-z])/g;
     var m;
     while ((m = re.exec(t)) !== null) {
       var val = Number(m[1]);
@@ -6940,7 +6926,8 @@ class GameAutoPilot(
 
     // 1. Theo dõi tiến triển Dã Tẩu (chống kẹt 30p) & Phó Bản (chống kẹt 3h + nhận diện hết lượt nhanh 15s)
     var dtToday = (t.today | 0);
-    if (dtToday !== A.dtLastToday) {
+    var dtProgressed = (dtToday !== A.dtLastToday);
+    if (dtProgressed) {
       A.dtLastToday = dtToday;
       A.dtLastProgressAt = now;
     } else if (!A.dtLastProgressAt) {
@@ -6949,7 +6936,7 @@ class GameAutoPilot(
     var stFresh = !!(A.st && (now - A.stT < 20000));
     var dtRemZero = (typeof t.con === 'number' && t.con <= 0);
     var dtDoneByApi = !!(t.du || dtRemZero || (dtToday >= ((t.max | 0) > 0 ? (t.max | 0) : 200) && ((I.ldt | 0) <= 0 || dtRemZero)));
-    if (dtToday !== A.dtLastToday || (I.ldt | 0) > (A.dtLastLdt | 0)) {
+    if (dtProgressed || (I.ldt | 0) > (A.dtLastLdt | 0)) {
       delete A.cool.dt_stall_skip;
       A.dtQuestSince = 0;
     }
@@ -9397,12 +9384,12 @@ class GameAutoPilot(
     }
     var inTower = false;
     try { inTower = !!orbitTick(); } catch (eOrb) { inTower = false; }
-    // Tối ưu thiết bị yếu / Xiaomi: 90ms khi đang trong Tháp, nghỉ 900ms ngoài Tháp (không giữ Canvas2D hook ngoài Tháp)
-    var delayMs = inTower ? 90 : 900;
+    // Tối ưu CPU/pin trên điện thoại, giả lập & cloudphone: 90ms trong Tháp, 900ms ngoài Tháp, 2400ms khi tắt auto/treo nền
+    var delayMs = inTower ? 90 : ((!A.cfg.on || window.__isSleepMode || window.__isAppInBackground) ? 2400 : 900);
     window.__vlmOrbitTimer = setTimeout(scheduleNextOrbitTick, delayMs);
   }
 
-  var __tabPhaseMs = ((TAB | 0) % 6) * 2300;
+  var __tabPhaseMs = ((TAB | 0) % 8) * 1800;
   window.__vlmTickDelayTimer = setTimeout(function () {
     window.__vlmTickDelayTimer = 0;
     tick().catch(function () {});

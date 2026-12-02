@@ -1,4 +1,4 @@
-﻿package com.example.ui.components
+package com.example.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -102,7 +104,7 @@ fun SleepWakeSetupDialog(
                         contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(36.dp)
+                            .heightIn(min = 38.dp)
                             .testTag("sleep_wake_dnd_settings_btn")
                     ) {
                         Text(
@@ -114,8 +116,10 @@ fun SleepWakeSetupDialog(
                                 }
                             ),
                             color = JxIvoryText,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -130,14 +134,16 @@ fun SleepWakeSetupDialog(
                         contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(36.dp)
+                            .heightIn(min = 38.dp)
                             .testTag("sleep_wake_display_settings_btn")
                     ) {
                         Text(
                             text = stringResource(R.string.sleep_wake_btn_display_settings),
                             color = JxGoldLight,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

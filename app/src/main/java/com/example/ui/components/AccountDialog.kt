@@ -1,4 +1,4 @@
-﻿package com.example.ui.components
+package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.PreferencesManager
 import com.example.model.AccountConfig
 import com.example.ui.theme.JxCrimsonBevel
@@ -111,11 +113,15 @@ fun AccountDialog(
         return
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         ApplyTranslucentDialogWindow(0.28f)
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
+                .widthIn(max = 460.dp)
+                .fillMaxWidth(0.92f)
                 .testTag("account_config_dialog"),
             shape = RoundedCornerShape(12.dp),
             color = JxDialogGlass,

@@ -406,7 +406,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun reloadTab(tabIndex: Int) {
-        tabManager.getOrCreateWebView(tabIndex).reload()
+        tabManager.reloadTab(tabIndex)
     }
 
     fun stopSingleTab(tabIndex: Int) {

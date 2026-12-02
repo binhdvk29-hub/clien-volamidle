@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,6 +29,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Scaffold
@@ -98,6 +101,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val wakeFilter = IntentFilter().apply {
@@ -128,6 +137,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        viewModel.tabManager.onAppForegrounded()
+    }
+
     override fun onResume() {
         super.onResume()
         viewModel.onActivityResumed()
@@ -148,11 +162,6 @@ class MainActivity : ComponentActivity() {
                 applyFullscreenMode(true)
             }
         }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        viewModel.tabManager.onAppBackgrounded()
     }
 
     override fun onStop() {
@@ -177,6 +186,14 @@ fun MainScreen(
 ) {
     val configuration = LocalConfiguration.current
     val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+    val isTablet = configuration.smallestScreenWidthDp >= 600
+    val screenWidthDp = configuration.screenWidthDp
+    val portraitSidebarWidth = if (isTablet) 340.dp else 320.dp
+    val landscapeSidebarWidth = when {
+        screenWidthDp >= 900 -> 296.dp
+        screenWidthDp < 720 -> 248.dp
+        else -> 265.dp
+    }
 
     val isMasterAutoRunning by viewModel.isMasterAutoRunning.collectAsState()
     val characterStatsList by viewModel.characterStatsList.collectAsState()
@@ -248,7 +265,11 @@ fun MainScreen(
                     .fillMaxSize()
                     .then(
                         if (isPcModeEffective) {
-                            Modifier
+                            Modifier.windowInsetsPadding(
+                                WindowInsets.displayCutout.only(
+                                    WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+                                )
+                            )
                         } else {
                             Modifier.windowInsetsPadding(
                                 WindowInsets.safeDrawing.only(
@@ -313,7 +334,8 @@ fun MainScreen(
                                 onImportBackup = { viewModel.importAccountsBackup() },
                                 modifier = Modifier
                                     .fillMaxHeight()
-                                    .width(320.dp)
+                                    .widthIn(max = portraitSidebarWidth)
+                                    .fillMaxWidth(if (isTablet) 0.55f else 0.84f)
                                     .align(Alignment.CenterStart)
                             )
                         }
@@ -349,7 +371,7 @@ fun MainScreen(
                                 onExportBackup = { viewModel.exportAccountsBackup() },
                                 onImportBackup = { viewModel.importAccountsBackup() },
                                 modifier = Modifier
-                                    .width(265.dp)
+                                    .width(landscapeSidebarWidth)
                                     .windowInsetsPadding(
                                         WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                                     )

@@ -151,6 +151,7 @@ class GameTabManager(
 
     var onFpsChanged: ((Int) -> Unit)? = null
 
+    private var loginAllJob: Job? = null
     private var loginQueueJob: Job? = null
     private var periodicWatchdogJob: Job? = null
     private var garbageCollectionJob: Job? = null
@@ -278,7 +279,7 @@ class GameTabManager(
     }
 
     private fun isConstrainedMemoryDevice(): Boolean = try {
-        if (isLowRam || DeviceProfiler.isEmulator) {
+        if (isLowRam || DeviceProfiler.isVirtualEnvironment) {
             true
         } else {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
@@ -356,7 +357,7 @@ class GameTabManager(
             }
 
             val fpsThreshold = DeviceProfiler.autoFpsThresholdTabCount()
-            if ((tabCount > TabLimits.RECOMMENDED_MAX || (DeviceProfiler.isEmulator && tabCount >= fpsThreshold)) &&
+            if ((tabCount > TabLimits.RECOMMENDED_MAX || (DeviceProfiler.isVirtualEnvironment && tabCount >= fpsThreshold)) &&
                 prefs.getFps() != 30
             ) {
                 applyFps(30)
@@ -617,7 +618,8 @@ class GameTabManager(
         val defaultUrl = prefs.getClusterUrl(cluster)
 
         startLoginStepLoop()
-        coroutineScope.launch(Dispatchers.Main) {
+        loginAllJob?.cancel()
+        loginAllJob = coroutineScope.launch(Dispatchers.Main) {
             val total = tabCount
             for (i in 0 until total) {
                 if (!_isSystemRunning.value) break
@@ -695,6 +697,37 @@ class GameTabManager(
                     password = account.password
                 )
                 wv.evaluateJavascript(script, null)
+            }
+        }
+    }
+
+    fun reloadTab(tabIndex: Int) {
+        if (tabIndex !in 0 until tabCount) return
+        recoveryRunnables[tabIndex]?.let { mainHandler.removeCallbacks(it) }
+        recoveryRunnables[tabIndex] = null
+        retryRunnables[tabIndex]?.let { mainHandler.removeCallbacks(it) }
+        retryRunnables[tabIndex] = null
+        recoveryBlocked[tabIndex] = false
+        recoveryHistory[tabIndex].clear()
+        mainFrameRetryCount[tabIndex] = 0
+        lastMainFrameError[tabIndex] = null
+
+        mainHandler.post {
+            if (tabIndex >= tabCount) return@post
+            val existing = webViews[tabIndex]
+            val currentUrl = existing?.url
+            if (existing == null || currentUrl == null || currentUrl == "about:blank") {
+                openSingleTab(tabIndex)
+            } else {
+                _isSystemRunning.value = true
+                isTabActive[tabIndex] = true
+                KeepAliveService.start(context)
+                if (loginQueueJob?.isActive != true) {
+                    startLoginStepLoop()
+                }
+                wakeWebViewForAutomation(tabIndex, existing)
+                updateStatus(tabIndex, "🔄 Đang tải lại trang...")
+                existing.reload()
             }
         }
     }
@@ -819,6 +852,8 @@ class GameTabManager(
         tabIndex in recoveryRunnables.indices && recoveryRunnables[tabIndex] != null
 
     fun stopAll() {
+        loginAllJob?.cancel()
+        loginAllJob = null
         _isSystemRunning.value = false
         for (i in webViews.indices) {
             isTabActive[i] = false
@@ -1847,6 +1882,8 @@ class GameTabManager(
     }
 
     fun cleanup() {
+        loginAllJob?.cancel()
+        loginAllJob = null
         loginQueueJob?.cancel()
         periodicWatchdogJob?.cancel()
         garbageCollectionJob?.cancel()

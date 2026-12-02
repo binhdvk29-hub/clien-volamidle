@@ -1,40 +1,33 @@
 package com.example
 
-import com.example.update.HttpHops
-import com.example.update.UpdateFailure
-import com.example.update.VersionRules
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import org.junit.Assert.assertEquals
+import com.example.update.AppUpdateManager
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/**
- * Kiểm soát thật của tính năng tự cập nhật (docs/DESIGN-AUTOUPDATE.md §9 "Test nên viết"):
- * allowlist redirect và luật so phiên bản. Chạy JVM thuần — không Android API, không mạng.
- */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class UpdateRulesTest {
 
-    // ---------- Redirect / allowlist ----------
-
     @Test
-    fun allowlistAcceptsEveryGithubHop() {
-        val hosts = listOf(
+    fun trustedGithubUrlAllowsOfficialHostsAndRejectsForeignHosts() {
+        val good = listOf(
             "https://api.github.com/repos/x/y/releases/latest",
-            "https://github.com/x/y/releases/download/v4.0.0/app.apk",
+            "https://github.com/x/y/releases/download/v5.5.7/app.apk",
             "https://release-assets.githubusercontent.com/github-production-release-asset/1?x=1",
-            "https://objects.githubusercontent.com/whatever"
+            "https://objects.githubusercontent.com/whatever",
+            "https://github.com:443/x.apk"
         )
-        for (url in hosts) {
-            // Không ném = hợp lệ.
-            HttpHops.validate(url.toHttpUrl())
+        for (url in good) {
+            assertTrue("Phải chấp nhận $url", AppUpdateManager.isTrustedGithubUrl(url))
         }
-    }
 
-    @Test
-    fun allowlistRejectsLookalikeAndForeignHosts() {
         val bad = listOf(
+            "http://github.com/x.apk",
+            "https://github.com:8443/x.apk",
             "https://github.com.evil.example/x.apk",
             "https://evilgithub.com/x.apk",
             "https://release-assets.githubusercontent.com.attacker.test/x",
@@ -42,64 +35,16 @@ class UpdateRulesTest {
             "https://api.github.com@attacker.test/x.apk"
         )
         for (url in bad) {
-            val failure = runCatching { HttpHops.validate(url.toHttpUrl()) }.exceptionOrNull()
-            assertTrue("Phải từ chối $url", failure is UpdateFailure)
-            assertEquals(UpdateFailure.Kind.BAD_HOST, (failure as UpdateFailure).kind)
+            assertFalse("Phải từ chối $url", AppUpdateManager.isTrustedGithubUrl(url))
         }
     }
 
     @Test
-    fun allowlistRejectsCleartextAndNonDefaultPort() {
-        assertTrue(
-            runCatching { HttpHops.validate("http://github.com/x.apk".toHttpUrl()) }
-                .exceptionOrNull() is UpdateFailure
-        )
-        assertTrue(
-            runCatching { HttpHops.validate("https://github.com:8443/x.apk".toHttpUrl()) }
-                .exceptionOrNull() is UpdateFailure
-        )
-        // Port 443 ghi tường minh vẫn hợp lệ.
-        HttpHops.validate("https://github.com:443/x.apk".toHttpUrl())
-    }
-
-    @Test
-    fun maxHopsIsThree() {
-        assertEquals(3, HttpHops.MAX_HOPS)
-    }
-
-    // ---------- Luật phiên bản (§3.3) ----------
-
-    @Test
-    fun versionCodeFromTagUsesMajorMinorPatch() {
-        // major*10000 + minor*100 + patch
-        assertEquals(40000, VersionRules.versionCodeFromTag("v4.0.0"))
-        assertEquals(40100, VersionRules.versionCodeFromTag("4.1.0"))
-        assertEquals(40010, VersionRules.versionCodeFromTag("v4.0.10"))
-        assertEquals(50000, VersionRules.versionCodeFromTag("v5.0.0-beta.1"))
-        assertNull(VersionRules.versionCodeFromTag("release-2026-01"))
-    }
-
-    @Test
-    fun tupleOrderingBeatsStringOrdering() {
-        // So chuỗi sẽ sai ở đây: "4.9.0" > "4.10.0" theo alphabet.
-        val newer = VersionRules.versionCodeFromTag("V4.10.0")!!
-        val older = VersionRules.versionCodeFromTag("v4.9.0")!!
-        assertTrue(VersionRules.isNewer(newer, older))
-        assertFalse(VersionRules.isNewer(older, newer))
-        assertTrue(VersionRules.versionCodeFromTag("v10.0.0")!! > VersionRules.versionCodeFromTag("v9.99.99")!!)
-    }
-
-    @Test
-    fun explicitBodyHintWinsOverTagTriple() {
-        // Giai đoạn chuyển đổi: tag v4.0.0 (triple 40000) nhưng versionCode thật là 4.
-        val body = "## Bản 4.0.0\nversionCode: 4\n- sửa lỗi"
-        assertEquals(4, VersionRules.versionCodeFromBody(body))
-        assertEquals(4, VersionRules.resolveVersionCode("v4.0.0", body))
-    }
-
-    @Test
-    fun fallsBackToTagWhenBodyHasNoHint() {
-        assertEquals(40100, VersionRules.resolveVersionCode("v4.1.0", "không có số ở đây"))
-        assertNull(VersionRules.resolveVersionCode("khong-doc-duoc", "cũng không có"))
+    fun isRemoteNewerComparesNumericVersionTuplesAcrossChannels() {
+        assertTrue(AppUpdateManager.isRemoteNewer("5.5.7", "5.5.6"))
+        assertTrue(AppUpdateManager.isRemoteNewer("v5.10.0", "5.9.9"))
+        assertTrue(AppUpdateManager.isRemoteNewer("v5.5.7-test", "5.5.6-test"))
+        assertFalse(AppUpdateManager.isRemoteNewer("5.5.6", "5.5.6-test"))
+        assertFalse(AppUpdateManager.isRemoteNewer("5.5.5", "5.5.6"))
     }
 }

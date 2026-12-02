@@ -1,4 +1,4 @@
-﻿package com.example.ui.components
+package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -88,6 +89,8 @@ fun GameStatusStrip(
     onOpenControlSheet: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val configuration = LocalConfiguration.current
+    val isWideScreen = configuration.screenWidthDp >= 600
     val density = LocalDensity.current
     val rawFontScale = density.fontScale
     val heightScale = rawFontScale.coerceIn(1f, 2f)
@@ -206,7 +209,7 @@ fun GameStatusStrip(
                                 onSelectTab = onSelectTab,
                                 onOpenControlSheet = onOpenControlSheet,
                                 modifier = Modifier
-                                    .width(if (isSelected) 76.dp else 44.dp)
+                                    .width(if (isSelected) (if (isWideScreen) 116.dp else 82.dp) else 44.dp)
                                     .fillMaxHeight()
                             )
                         }

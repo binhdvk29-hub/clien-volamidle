@@ -207,10 +207,10 @@ class ExampleRobolectricTest {
 
     composeTestRule.onNodeWithTag("auto_detected_sect_label")
       .performScrollTo()
-      .assertTextEquals("Môn phái: Thiếu Lâm • Chọn chiêu chính 9x:")
+      .assertTextEquals("Cấu hình Leo Tháp • Môn phái: Thiếu Lâm")
     composeTestRule.onNodeWithTag("auto_orbit_resolved_label")
       .performScrollTo()
-      .assertTextEquals("Chưa chọn chiêu chính — hãy chọn chiêu 9x để xác định cách di chuyển")
+      .assertTextEquals("Tầm đánh: Tự động nhận diện theo Môn phái & Chiêu chính khi vào Tháp")
 
     composeTestRule.onNodeWithTag("auto_main_skill_dropdown").performScrollTo().performClick()
     composeTestRule.waitForIdle()
@@ -225,7 +225,7 @@ class ExampleRobolectricTest {
 
     composeTestRule.onNodeWithTag("auto_orbit_resolved_label")
       .performScrollTo()
-      .assertTextEquals("Cách di chuyển cho chiêu đã chọn: Đánh xa (vòng rộng, theo nhịp)")
+      .assertTextEquals("Tầm đánh: Đánh xa (giữ cự ly 400, bước 20°)")
 
     composeTestRule.onNodeWithTag("save_auto_config_button").performClick()
     assertEquals("vo tuong tram", savedCfg?.thapMainSkill)
@@ -243,6 +243,7 @@ class ExampleRobolectricTest {
       val cfgTab0 = AutoConfig(on = true, theGiaoDich = true, pb = true, qht = true, knbMua = 800)
       val cfgTab1 = AutoConfig(on = false, theGiaoDich = false, pb = false, qht = false, knbMua = 100)
       vm.saveAutoConfig(0, cfgTab0)
+      vm.setAutoEnabled(0, true, cfgTab0)
       vm.saveAutoConfig(1, cfgTab1)
 
       assertEquals(800, AutoConfig.fromJson(prefs.getAutoConfig(0)).knbMua)
@@ -255,7 +256,7 @@ class ExampleRobolectricTest {
 
       for (i in 0 until 3) {
         val loaded = AutoConfig.fromJson(prefs.getAutoConfig(i))
-        assertTrue(loaded.on)
+        assertEquals(i == 0, loaded.on)
         assertTrue(loaded.theGiaoDich)
         assertTrue(loaded.qht)
         assertFalse(loaded.dt)
@@ -440,11 +441,7 @@ class ExampleRobolectricTest {
           onSetTabCount = {},
           onMarkTabCountWarned = {},
           appVersionName = "1.0",
-          updateState = com.example.update.UpdateUiState.Idle,
           onCheckUpdate = {},
-          onStartDownload = {},
-          onInstallUpdate = {},
-          onOpenReleases = {},
           onDismiss = {},
           onInteract = {},
           isHideMap = false,
@@ -486,8 +483,8 @@ class ExampleRobolectricTest {
         manager.resolveRendererPriority(0)
       )
       assertEquals(
-        android.webkit.WebView.RENDERER_PRIORITY_BOUND,
-        manager.resolveRendererPriority(1).first
+        android.webkit.WebView.RENDERER_PRIORITY_IMPORTANT to false,
+        manager.resolveRendererPriority(1)
       )
 
       // Recovery delays are strictly staggered across tabs and back off on repeat OOMs

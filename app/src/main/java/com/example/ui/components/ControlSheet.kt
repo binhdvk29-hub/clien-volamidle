@@ -1,4 +1,4 @@
-﻿package com.example.ui.components
+package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutLinearInEasing
@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -150,7 +151,12 @@ fun ControlSheet(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
-    val maxSheetHeight = (configuration.screenHeightDp.dp * if (isLandscape) 0.72f else 0.46f)
+    val isTablet = configuration.smallestScreenWidthDp >= 600
+    val maxSheetHeight = configuration.screenHeightDp.dp * when {
+        isTablet -> 0.56f
+        isLandscape -> 0.72f
+        else -> 0.48f
+    }
 
     var lastSyncMode by remember { mutableStateOf<String?>(null) }
     var pendingGrow by remember { mutableStateOf<Int?>(null) }
@@ -300,6 +306,7 @@ fun ControlSheet(
         ) {
             Surface(
                 modifier = Modifier
+                    .widthIn(max = 600.dp)
                     .fillMaxWidth()
                     .graphicsLayer { translationY = panelOffset }
                     .testTag("control_sheet"),

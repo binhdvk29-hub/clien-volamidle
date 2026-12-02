@@ -82,6 +82,18 @@ class AutoPilotAndOptTest {
                 abis = listOf("x86")
             )
         )
+        assertTrue(
+            DeviceProfiler.detectEmulator(
+                fingerprint = "Netease/cancro/cancro:12",
+                model = "MuMu",
+                manufacturer = "Netease",
+                brand = "Netease",
+                device = "cancro",
+                product = "mumu",
+                hardware = "nemud",
+                abis = listOf("x86_64", "arm64-v8a")
+            )
+        )
         assertFalse(
             DeviceProfiler.detectEmulator(
                 fingerprint = "RedMagic/NX729J/NX729J:14",
@@ -92,6 +104,28 @@ class AutoPilotAndOptTest {
                 product = "NX729J",
                 hardware = "qcom",
                 abis = listOf("arm64-v8a", "armeabi-v7a")
+            )
+        )
+        assertTrue(
+            DeviceProfiler.detectCloudPhone(
+                fingerprint = "Redfinger/aosp/rk3588:12",
+                model = "Redfinger-V10",
+                manufacturer = "Redfinger",
+                brand = "redfinger",
+                device = "vsoc",
+                product = "redfinger",
+                hardware = "virtio"
+            )
+        )
+        assertFalse(
+            DeviceProfiler.detectCloudPhone(
+                fingerprint = "RedMagic/NX729J/NX729J:14",
+                model = "NX729J",
+                manufacturer = "nubia",
+                brand = "nubia",
+                device = "NX729J",
+                product = "NX729J",
+                hardware = "qcom"
             )
         )
     }
@@ -153,17 +187,19 @@ class AutoPilotAndOptTest {
         )
         assertTrue(script.contains("var TAB = 1;"))
         assertTrue(script.contains("A.immediate = true"))
-        assertTrue(script.contains("var fns = [muaTheGiaoDich, qua, doiNguyenLieuThua, muaKnb"))
+        assertTrue(script.contains("[muaTheGiaoDich, 'theGd']"))
+        assertTrue(script.contains("[muaKnb, 'knb']"))
         assertTrue(script.contains("onMidnight000000"))
         assertTrue(script.contains("vnTradeDay"))
         assertTrue(script.contains("findTheGiaoDichBuyButton"))
         assertTrue(script.contains("'giao dich'"))
         assertTrue(script.contains("'the giao dich'"))
-        assertTrue(script.contains("A.cfg.theGiaoDich && dayGet('theGd') < 1"))
+        assertTrue(script.contains("if (!A.cfg.on || !A.cfg.theGiaoDich) return;"))
+        assertTrue(script.contains("if (dayGet('theGd') >= 1) return;"))
         assertTrue(script.contains("suDungVatPhamTieuHao"))
         assertTrue(script.contains("canRunHiddenConsumable"))
         assertTrue(script.contains("isBagSlotOrContentRendered"))
-        assertTrue(script.contains("BUFF_SCAN_MS = 15 * 60000"))
+        assertTrue(script.contains("BUFF_SCAN_MAX_MS = 15 * 60000"))
         assertTrue(script.contains("buff_scan_15m"))
         assertTrue(script.contains("scanHudBuffs"))
         assertTrue(script.contains("classifyBuffKind"))
@@ -184,21 +220,26 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("moBangKnb"))
         assertTrue(script.contains("switchMode"))
         assertTrue(script.contains("prevKey"))
-        assertTrue(script.contains("var VER = 'vlmauto-10';"))
-        assertEquals("vlmauto-10", GameAutoPilot.SCRIPT_VER)
+        assertTrue(script.contains("var VER = '" + GameAutoPilot.SCRIPT_VER + "';"))
+        assertEquals("vlmauto-99", GameAutoPilot.SCRIPT_VER)
+        assertTrue(script.contains("var dtProgressed = (dtToday !== A.dtLastToday);"))
+        assertTrue(script.contains("(?![a-z])/g"))
+        assertFalse(script.contains("\u0008"))
+        assertTrue(AutoConfig.vlmSwipeAndTapMapScript("Vi sơn đảo").contains("var want = noAcc('Vi sơn đảo');"))
+        assertTrue(AutoConfig.vlmSwipeAndTapMapScript("Vi sơn đảo").contains("want = 'vi son dao';"))
         assertTrue(script.contains("orbitTick"))
         assertTrue(script.contains("isInTowerNow"))
         assertTrue(script.contains("isOrbitEligible"))
         assertTrue(script.contains("computeOrbitParams"))
         assertTrue(script.contains("resolveOrbitStyle"))
         assertTrue(script.contains("installArenaCanvasSpy"))
-        assertTrue(script.contains("resolveArenaPosition"))
-        assertTrue(script.contains("computeCenterAnchoredVector"))
-        assertTrue(script.contains("finishOrbitMovePulse"))
+        assertTrue(script.contains("arenaDangerScore"))
+        assertTrue(script.contains("dispatchOrbitPointer"))
+        assertTrue(script.contains("scheduleNextOrbitTick"))
         assertTrue(script.contains("ensureGameAutoOn"))
         assertTrue(script.contains("findGameAutoButton"))
         assertTrue(script.contains("detectGameAutoState"))
-        assertTrue(script.contains("rTarget"))
+        assertTrue(script.contains("worldRadius"))
         assertTrue(script.contains("rMax"))
         assertTrue(script.contains("thapMainSkill"))
         assertFalse(script.contains("detectMainSkillMeta"))
@@ -221,7 +262,6 @@ class AutoPilotAndOptTest {
         assertFalse(script.contains("KeyA"))
         assertFalse(script.contains("KeyS"))
         assertFalse(script.contains("KeyD"))
-        assertTrue(script.contains("pulseJoystickOrbit"))
         assertFalse(script.contains("pulseCanvasOrJoystickOrbit"))
         assertFalse(script.contains("banThua"))
         assertFalse(script.contains("ban thua"))

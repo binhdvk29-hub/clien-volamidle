@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.webview.AutoConfig
 private fun normalize130MapName(raw: String?): String {
     val norm = java.text.Normalizer.normalize((raw ?: "").lowercase().trim(), java.text.Normalizer.Form.NFD)
@@ -103,11 +105,15 @@ fun AutoConfigDialog(
         knbGiu = parseClamped(knbGiuText, AutoConfig.KNB_GIU_MAX)
     )
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         ApplyTranslucentDialogWindow(0.28f)
         Surface(
             modifier = Modifier
-                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .fillMaxWidth(0.94f)
                 .testTag("auto_config_dialog"),
             shape = RoundedCornerShape(12.dp),
             color = Color(0xDB0E1613),
@@ -142,7 +148,7 @@ fun AutoConfigDialog(
                 Column(
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .heightIn(max = minOf(380.dp, (LocalConfiguration.current.screenHeightDp * 0.56f).dp))
+                        .heightIn(max = minOf(560.dp, (LocalConfiguration.current.screenHeightDp * 0.62f).dp))
                         .verticalScroll(rememberScrollState())
                 ) {
                     if (tabCount > 1) {

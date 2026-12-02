@@ -85,7 +85,7 @@ class AppUpdateManager(private val context: Context) {
                         }
                     }
                 }
-                if (apkUrl.isBlank()) return@use null
+                if (apkUrl.isBlank() || !isTrustedGithubUrl(apkUrl)) return@use null
 
                 AppReleaseInfo(
                     repo = updateRepo,
@@ -105,6 +105,9 @@ class AppUpdateManager(private val context: Context) {
         onProgress: (Int) -> Unit
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!isTrustedGithubUrl(release.apkDownloadUrl)) {
+                error("Nguồn tải APK không hợp lệ")
+            }
             val baseDir = context.externalCacheDir ?: context.cacheDir
             val updatesDir = File(baseDir, "updates").apply { mkdirs() }
             updatesDir.listFiles()?.forEach { old ->
@@ -182,6 +185,21 @@ class AppUpdateManager(private val context: Context) {
     }
 
     companion object {
+        private val TRUSTED_GITHUB_HOSTS = setOf(
+            "api.github.com",
+            "github.com",
+            "release-assets.githubusercontent.com",
+            "objects.githubusercontent.com"
+        )
+
+        fun isTrustedGithubUrl(rawUrl: String): Boolean {
+            val uri = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull() ?: return false
+            if (!uri.scheme.equals("https", ignoreCase = true)) return false
+            if (uri.port != -1 && uri.port != 443) return false
+            val host = uri.host?.lowercase() ?: return false
+            return host in TRUSTED_GITHUB_HOSTS
+        }
+
         fun isRemoteNewer(remoteRaw: String, localRaw: String): Boolean {
             val rNums = parseVersionNums(remoteRaw)
             val lNums = parseVersionNums(localRaw)
