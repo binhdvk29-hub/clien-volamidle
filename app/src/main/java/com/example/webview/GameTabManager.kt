@@ -40,10 +40,42 @@ import java.util.UUID
 class KeepAliveWebView(context: Context) : WebView(context) {
     var keepAliveInBackground: Boolean = false
     var lastTouchTimeMs: Long = 0L
+    private var lastTouchSyncAtMs: Long = 0L
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent?): Boolean {
         if (ev != null) {
-            lastTouchTimeMs = System.currentTimeMillis()
+            val now = System.currentTimeMillis()
+            lastTouchTimeMs = now
+            when (ev.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN,
+                android.view.MotionEvent.ACTION_POINTER_DOWN -> {
+                    lastTouchSyncAtMs = now
+                    post {
+                        runCatching {
+                            evaluateJavascript("window.__isUserTouching=true;if(window.__vlmTouchStamp)window.__vlmTouchStamp(true);", null)
+                        }
+                    }
+                }
+                android.view.MotionEvent.ACTION_MOVE -> {
+                    if (now - lastTouchSyncAtMs >= 900L) {
+                        lastTouchSyncAtMs = now
+                        post {
+                            runCatching {
+                                evaluateJavascript("window.__isUserTouching=true;if(window.__vlmTouchStamp)window.__vlmTouchStamp(true);", null)
+                            }
+                        }
+                    }
+                }
+                android.view.MotionEvent.ACTION_UP,
+                android.view.MotionEvent.ACTION_CANCEL -> {
+                    lastTouchSyncAtMs = now
+                    post {
+                        runCatching {
+                            evaluateJavascript("window.__isUserTouching=false;if(window.__vlmTouchStamp)window.__vlmTouchStamp(false);", null)
+                        }
+                    }
+                }
+            }
         }
         return super.dispatchTouchEvent(ev)
     }
@@ -253,7 +285,17 @@ class GameTabManager(
     fun markUiInteraction(tabIndex: Int? = null) {
         val now = System.currentTimeMillis()
         if (tabIndex != null && tabIndex in webViews.indices) {
-            webViews[tabIndex]?.lastTouchTimeMs = now
+            val wv = webViews[tabIndex]
+            if (wv != null) {
+                wv.lastTouchTimeMs = now
+                mainHandler.post {
+                    runCatching {
+                        if (wv.url != null && wv.url != "about:blank") {
+                            wv.evaluateJavascript("if(window.__vlmTouchStamp)window.__vlmTouchStamp(false);", null)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1202,6 +1244,7 @@ class GameTabManager(
             val wv = webViews.getOrNull(tabIndex)
             try {
                 if (wv != null && wv.url != null && wv.url != "about:blank") {
+                    wakeWebViewForAutomation(tabIndex, wv)
                     wv.evaluateJavascript(buildUltraLightScript(enabled), null)
                 }
                 if (isTabActive.getOrNull(tabIndex) == true) {
@@ -1227,6 +1270,10 @@ class GameTabManager(
                             syncTimer: 0,
                             gameSynced: false,
                             syncTries: 0,
+                            syncedMeta: [],
+                            prevOnSnapshot: false,
+                            wasU20LogOff: false,
+                            wasChatQuiet: false,
                             rafWrapped: false,
                             touchBound: false,
                             origRaf: null,
@@ -1265,7 +1312,7 @@ class GameTabManager(
                     var pruneChatDom = function() {
                         if (!S.on) return;
                         try {
-                            var ids = ['chatLines', 'u20lines', 'logBox', 'u20log'];
+                            var ids = ['chatLines', 'u20lines', 'logBox'];
                             for (var i = 0; i < ids.length; i++) {
                                 var box = document.getElementById(ids[i]);
                                 if (!box || !box.children) continue;
@@ -1372,24 +1419,32 @@ class GameTabManager(
                             .replace(/\s+/g, ' ').trim();
                     };
 
-                    var trySyncGameLowSpec = function() {
-                        if (!S.on || S.gameSynced) return;
-                        if (S.syncTries >= 4) return;
+                    var runLowSpecSync = function(turnOn) {
+                        if (turnOn && (!S.on || S.gameSynced)) return;
+                        if (turnOn && S.syncTries >= 4) return;
+                        if (!turnOn && (!S.syncedMeta || !S.syncedMeta.length)) return;
                         var now = Date.now();
-                        var hasHud = !!(document.getElementById('modeSw') || document.getElementById('ktcBtn') || document.getElementById('mswBtn'));
+                        var hasHud = !!(document.getElementById('modeSw') || document.getElementById('ktcBtn') || document.getElementById('mswBtn') || document.getElementById('u20menu'));
                         var modalBusy = !!(window.__vlmModalLockUntil && now < window.__vlmModalLockUntil);
                         var stealthBusy = !!(root && root.classList.contains('__vlm-stealth'));
                         var md = document.getElementById('modal');
                         var modalVisible = !!(md && !md.classList.contains('hidden'));
                         if (!hasHud || modalBusy || stealthBusy || modalVisible) {
-                            S.syncTries++;
-                            if (S.syncTries < 4 && S.on) {
-                                S.syncTimer = setTimeout(trySyncGameLowSpec, 6000);
+                            if (turnOn) {
+                                S.syncTries++;
+                                if (S.syncTries < 4 && S.on) {
+                                    S.syncTimer = setTimeout(function() { runLowSpecSync(true); }, 6000);
+                                }
+                            } else if (S.restoreTries < 3 && !S.on) {
+                                S.restoreTries = (S.restoreTries || 0) + 1;
+                                S.syncTimer = setTimeout(function() { runLowSpecSync(false); }, 1500);
                             }
                             return;
                         }
 
                         var findSysBtn = function() {
+                            var u20More = document.querySelector('#u20menu [data-u="more"]');
+                            if (u20More && !u20More.disabled && u20More.offsetParent !== null) return u20More;
                             var ids = ['sysBtn', 'heThongBtn', 'btnSys', 'u20sys', 'setBtn', 'optBtn'];
                             for (var i = 0; i < ids.length; i++) {
                                 var b = document.getElementById(ids[i]);
@@ -1408,12 +1463,14 @@ class GameTabManager(
 
                         var sysBtn = findSysBtn();
                         if (!sysBtn) {
-                            S.syncTries++;
-                            if (S.syncTries < 4 && S.on) S.syncTimer = setTimeout(trySyncGameLowSpec, 6000);
+                            if (turnOn) {
+                                S.syncTries++;
+                                if (S.syncTries < 4 && S.on) S.syncTimer = setTimeout(function() { runLowSpecSync(true); }, 6000);
+                            }
                             return;
                         }
 
-                        S.syncTries++;
+                        if (turnOn) S.syncTries++;
                         window.__vlmModalLockUntil = Date.now() + 4500;
                         var usedSharedStealth = !!(window.__vlmStealth && typeof window.__vlmStealth.enter === 'function');
                         if (usedSharedStealth) {
@@ -1429,6 +1486,10 @@ class GameTabManager(
                                     var xBtn = document.getElementById('mClose');
                                     if (xBtn) xBtn.click();
                                     else mEnd.click();
+                                }
+                                if (document.body && document.body.classList.contains('u20win')) {
+                                    var wxBtn = document.getElementById('u20wx');
+                                    if (wxBtn) wxBtn.click();
                                 }
                             } catch (eCl) {}
                             setTimeout(function() {
@@ -1460,32 +1521,56 @@ class GameTabManager(
                                         var area = document.getElementById('mBody') || document.getElementById('modal');
                                         if (area) {
                                             var cbs = area.querySelectorAll('input[type="checkbox"]');
-                                            var changed = 0;
                                             for (var ci = 0; ci < cbs.length; ci++) {
                                                 var cb = cbs[ci];
-                                                if (!cb || cb.disabled || cb.checked) continue;
-                                                var row = cb.closest('label, .qrow, .opt, .row, li, tr, div');
+                                                if (!cb || cb.disabled) continue;
+                                                var row = cb.closest('label, .qrow, .opt, .row, li, tr') || cb.parentElement;
+                                                if (row && row.querySelectorAll && row.querySelectorAll('input[type="checkbox"]').length > 1) {
+                                                    row = cb.parentElement;
+                                                }
+                                                if (row && row.querySelectorAll && row.querySelectorAll('input[type="checkbox"]').length > 1) continue;
                                                 var rt = noAcc(row ? row.textContent : '');
                                                 if (!rt || rt.length > 160) continue;
-                                                if (rt.indexOf('man hinh den') >= 0 || rt.indexOf('tat man hinh') >= 0 ||
-                                                    rt.indexOf('tu dong') >= 0 || rt.indexOf('auto') >= 0 ||
-                                                    rt.indexOf('am thanh') >= 0 || rt.indexOf('nhac') >= 0 ||
-                                                    rt.indexOf('dang xuat') >= 0 || rt.indexOf('xoa') >= 0) continue;
-                                                var wantOn = (rt.indexOf('tiet kiem') >= 0 ||
-                                                    rt.indexOf('giam hieu ung') >= 0 ||
-                                                    rt.indexOf('an hieu ung') >= 0 ||
-                                                    rt.indexOf('tat hieu ung') >= 0 ||
-                                                    rt.indexOf('an nguoi choi') >= 0 ||
-                                                    rt.indexOf('an nhan vat khac') >= 0 ||
-                                                    rt.indexOf('an sat thuong') >= 0 ||
-                                                    rt.indexOf('an chu bay') >= 0 ||
-                                                    rt.indexOf('che do nhe') >= 0 ||
-                                                    rt.indexOf('do hoa thap') >= 0);
-                                                if (wantOn) {
-                                                    try { cb.click(); changed++; } catch (eCb) {}
+                                                if (turnOn) {
+                                                    if (cb.checked) continue;
+                                                    if (rt.indexOf('man hinh den') >= 0 || rt.indexOf('tat man hinh') >= 0 ||
+                                                        rt.indexOf('tu dong') >= 0 || rt.indexOf('auto') >= 0 ||
+                                                        rt.indexOf('am thanh') >= 0 || rt.indexOf('nhac') >= 0 ||
+                                                        rt.indexOf('chat') >= 0 || rt.indexOf('tin nhan') >= 0 ||
+                                                        rt.indexOf('kenh') >= 0 || rt.indexOf('thong bao') >= 0 ||
+                                                        rt.indexOf('dang xuat') >= 0 || rt.indexOf('xoa') >= 0) continue;
+                                                    var wantOn = (rt.indexOf('tiet kiem') >= 0 ||
+                                                        rt.indexOf('giam hieu ung') >= 0 ||
+                                                        rt.indexOf('an hieu ung') >= 0 ||
+                                                        rt.indexOf('tat hieu ung') >= 0 ||
+                                                        rt.indexOf('an nguoi choi') >= 0 ||
+                                                        rt.indexOf('an nhan vat khac') >= 0 ||
+                                                        rt.indexOf('an sat thuong') >= 0 ||
+                                                        rt.indexOf('an chu bay') >= 0 ||
+                                                        rt.indexOf('che do nhe') >= 0 ||
+                                                        rt.indexOf('do hoa thap') >= 0);
+                                                    if (wantOn) {
+                                                        try {
+                                                            cb.click();
+                                                            S.syncedMeta.push({ id: cb.id || '', text: rt });
+                                                        } catch (eCb) {}
+                                                    }
+                                                } else if (cb.checked) {
+                                                    var matched = false;
+                                                    for (var si = 0; si < S.syncedMeta.length; si++) {
+                                                        var sm = S.syncedMeta[si];
+                                                        if ((sm.id && cb.id === sm.id) || (sm.text && rt === sm.text)) {
+                                                            matched = true;
+                                                            break;
+                                                        }
+                                                    }
+                                                    if (matched) {
+                                                        try { cb.click(); } catch (eCb2) {}
+                                                    }
                                                 }
                                             }
-                                            S.gameSynced = true;
+                                            if (turnOn) S.gameSynced = true;
+                                            else { S.syncedMeta = []; S.gameSynced = false; }
                                         }
                                     } finally {
                                         finishSync();
@@ -1497,11 +1582,56 @@ class GameTabManager(
                         }, 360);
                     };
 
+                    var restoreChatUi = function() {
+                        try {
+                            var chatSels = ['#chatBox', '#chatLines', '#u20lines', '#logBox', '#u20log', '#chatWrap', '#chatPanel', '.chat-box', '.chat-panel'];
+                            for (var ci = 0; ci < chatSels.length; ci++) {
+                                var nodes = document.querySelectorAll(chatSels[ci]);
+                                for (var ni = 0; ni < nodes.length; ni++) {
+                                    var node = nodes[ni];
+                                    if (!node || !node.style) continue;
+                                    if (node.style.display === 'none') {
+                                        var isU20Body = !!(document.body && document.body.classList.contains('u20'));
+                                        var isU2mBody = !!(document.body && document.body.classList.contains('u2m'));
+                                        if (node.id === 'chatBox' && isU20Body && !node.classList.contains('open')) continue;
+                                        if (node.id === 'u20log' && !isU20Body && !isU2mBody) continue;
+                                        node.style.removeProperty('display');
+                                    }
+                                    if (node.style.visibility === 'hidden') node.style.removeProperty('visibility');
+                                    if (node.style.opacity === '0') node.style.removeProperty('opacity');
+                                }
+                            }
+                            if (document.body) {
+                                if (!S.wasU20LogOff && document.body.classList.contains('u20logoff')) {
+                                    var ltBtn = document.getElementById('u20lt') || document.getElementById('u20hide');
+                                    if (ltBtn) {
+                                        try { ltBtn.click(); } catch (eLt) {}
+                                    }
+                                    document.body.classList.remove('u20logoff');
+                                }
+                            }
+                            var cbBox = document.getElementById('chatBox');
+                            if (cbBox && !S.wasChatQuiet) {
+                                cbBox.classList.remove('quiet');
+                            }
+                        } catch (eRc) {}
+                    };
+
                     if (S.on) {
+                        if (!S.prevOnSnapshot) {
+                            S.prevOnSnapshot = true;
+                            S.wasU20LogOff = !!(document.body && document.body.classList.contains('u20logoff'));
+                            var cb0 = document.getElementById('chatBox');
+                            S.wasChatQuiet = !!(cb0 && cb0.classList.contains('quiet'));
+                        }
                         ensureCss();
                         if (root) {
                             root.classList.add('__vlm-ul-on');
                             root.classList.remove('__vlm-ul-awake');
+                        }
+                        if (document.body) {
+                            document.body.classList.remove('__vlm-ul-on');
+                            document.body.classList.remove('__vlm-ul-awake');
                         }
                         pruneChatDom();
                         if (S.pruneTimer) clearInterval(S.pruneTimer);
@@ -1509,7 +1639,7 @@ class GameTabManager(
                         if (S.syncTimer) clearTimeout(S.syncTimer);
                         if (!S.gameSynced) {
                             S.syncTries = 0;
-                            S.syncTimer = setTimeout(trySyncGameLowSpec, 4200);
+                            S.syncTimer = setTimeout(function() { runLowSpecSync(true); }, 4200);
                         }
                     } else {
                         if (S.pruneTimer) { clearInterval(S.pruneTimer); S.pruneTimer = 0; }
@@ -1519,8 +1649,30 @@ class GameTabManager(
                             root.classList.remove('__vlm-ul-on');
                             root.classList.remove('__vlm-ul-awake');
                         }
-                        var cssEl = document.getElementById(CSS_ID);
-                        if (cssEl) cssEl.remove();
+                        if (document.body) {
+                            document.body.classList.remove('__vlm-ul-on');
+                            document.body.classList.remove('__vlm-ul-awake');
+                        }
+                        var cssEls = document.querySelectorAll('#' + CSS_ID);
+                        for (var si = 0; si < cssEls.length; si++) {
+                            try { cssEls[si].remove(); } catch (eCss) {}
+                        }
+                        restoreChatUi();
+                        S.prevOnSnapshot = false;
+                        if (S.syncedMeta && S.syncedMeta.length > 0) {
+                            S.restoreTries = 0;
+                            S.syncTimer = setTimeout(function() { runLowSpecSync(false); }, 180);
+                        } else {
+                            S.gameSynced = false;
+                            S.syncTries = 0;
+                        }
+                        try { window.dispatchEvent(new Event('resize')); } catch (eRz1) {}
+                        if (typeof S.origRaf === 'function') {
+                            S.origRaf(function() {
+                                restoreChatUi();
+                                try { window.dispatchEvent(new Event('resize')); } catch (eRz2) {}
+                            });
+                        }
                     }
                 } catch (e) {}
             })($flag);
