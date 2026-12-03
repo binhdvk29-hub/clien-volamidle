@@ -218,6 +218,9 @@ class GameTabManager(
     @Volatile
     private var visibleTabsInLayout: Set<Int> = (0 until TabLimits.SLOT_COUNT).toSet()
 
+    @Volatile
+    private var selectedTabIndexState: Int = 0
+
     private val recoveryHistory =
         Array(TabLimits.SLOT_COUNT) { java.util.ArrayDeque<Long>() }
     private val recoveryBlocked = BooleanArray(TabLimits.SLOT_COUNT) { false }
@@ -252,13 +255,18 @@ class GameTabManager(
         autoPilot.resetDailyCounters(tabIndex)
     }
 
-    fun updateVisibleTabs(visibleIndices: Set<Int>) {
-        if (visibleTabsInLayout == visibleIndices) return
+    fun updateVisibleTabs(visibleIndices: Set<Int>, selectedTabIndex: Int = selectedTabIndexState) {
+        val layoutUnchanged = (visibleTabsInLayout == visibleIndices)
+        val selectionUnchanged = (selectedTabIndexState == selectedTabIndex)
+        if (layoutUnchanged && selectionUnchanged) return
         visibleTabsInLayout = visibleIndices
+        selectedTabIndexState = selectedTabIndex
         val bg = isAppInBackgroundFlag
+        val isMultiVisible = visibleIndices.size > 1
         for (i in 0 until tabCount) {
             val wv = webViews[i] ?: continue
             val keepBg = bg || !visibleIndices.contains(i)
+            val isMultiUnselected = isMultiVisible && visibleIndices.contains(i) && i != selectedTabIndex
             wv.keepAliveInBackground = keepBg
             if (isTabActive[i]) {
                 try {
@@ -266,14 +274,19 @@ class GameTabManager(
                     wv.resumeTimers()
                     applyRendererPriority(i, wv)
                     if (wv.url != null && wv.url != "about:blank") {
-                        wv.evaluateJavascript("window.__isAppInBackground = $keepBg;", null)
+                        wv.evaluateJavascript(
+                            "window.__isAppInBackground = $keepBg;window.__vlmMultiTabUnselected = $isMultiUnselected;",
+                            null
+                        )
                     }
                 } catch (_: Exception) {}
             } else {
                 applyRendererPriority(i, wv)
             }
         }
-        mainHandler.postDelayed({ adjustAllViewports() }, 180L)
+        if (!layoutUnchanged) {
+            mainHandler.postDelayed({ adjustAllViewports() }, 180L)
+        }
     }
 
     fun registerSlot(tabIndex: Int, attacher: (WebView) -> Unit) {
@@ -526,12 +539,16 @@ class GameTabManager(
                 super.onPageFinished(view, url)
                 val fps = prefs.getFps()
                 val hiddenOrBg = isAppInBackgroundFlag || !visibleTabsInLayout.contains(tabIndex)
+                val isMultiUnselected = visibleTabsInLayout.size > 1 && visibleTabsInLayout.contains(tabIndex) && tabIndex != selectedTabIndexState
                 (view as? KeepAliveWebView)?.keepAliveInBackground = hiddenOrBg
                 view?.evaluateJavascript(
                     GameScriptInjector.buildFpsLimiterScript(fps, DeviceProfiler.isEmulator),
                     null
                 )
-                view?.evaluateJavascript("window.__isAppInBackground = $hiddenOrBg;", null)
+                view?.evaluateJavascript(
+                    "window.__isAppInBackground = $hiddenOrBg;window.__vlmMultiTabUnselected = $isMultiUnselected;",
+                    null
+                )
                 view?.evaluateJavascript("window.__isSleepMode = $isSleepModeActive;", null)
                 view?.evaluateJavascript(GameScriptInjector.buildAdjustViewportScript(), null)
                 view?.evaluateJavascript(
@@ -1061,7 +1078,7 @@ class GameTabManager(
                         wv.resumeTimers()
                         applyRendererPriority(i, wv)
                         if (wv.url != null && wv.url != "about:blank") {
-                            wv.evaluateJavascript("window.__isAppInBackground = true;", null)
+                            wv.evaluateJavascript("window.__isAppInBackground = true;window.__vlmMultiTabUnselected = false;", null)
                         }
                     } catch (_: Exception) {}
                 } else {
@@ -1077,9 +1094,11 @@ class GameTabManager(
         mainHandler.post {
             val gcScript = GameScriptInjector.buildDomGarbageCollectionScript()
             val visibleSnapshot = visibleTabsInLayout
+            val isMultiVisible = visibleSnapshot.size > 1
             for (i in 0 until tabCount) {
                 val wv = webViews[i] ?: continue
                 val isHiddenTab = !visibleSnapshot.contains(i)
+                val isMultiUnselected = isMultiVisible && !isHiddenTab && i != selectedTabIndexState
                 wv.keepAliveInBackground = isHiddenTab
                 if (isTabActive[i]) {
                     try {
@@ -1087,7 +1106,10 @@ class GameTabManager(
                         wv.resumeTimers()
                         applyRendererPriority(i, wv)
                         if (wv.url != null && wv.url != "about:blank") {
-                            wv.evaluateJavascript("window.__isAppInBackground = $isHiddenTab;", null)
+                            wv.evaluateJavascript(
+                                "window.__isAppInBackground = $isHiddenTab;window.__vlmMultiTabUnselected = $isMultiUnselected;",
+                                null
+                            )
                             wv.evaluateJavascript(gcScript, null)
                         }
                     } catch (_: Exception) {}
@@ -1235,7 +1257,7 @@ class GameTabManager(
         ultraLightTabs[tabIndex] = enabled
         prefs.setUltraLight(tabIndex, enabled)
         val statusMsg = if (enabled) {
-            "⚡ Siêu nhẹ: ĐANG BẬT (Ngủ đồ họa + 2 FPS + Ẩn chat)"
+            "⚡ Siêu nhẹ: ĐANG BẬT (Ngủ đồ họa + Giữ 1.0x logic + Ẩn chat)"
         } else {
             "⚡ Siêu nhẹ: Đã tắt"
         }
@@ -1270,17 +1292,10 @@ class GameTabManager(
                             syncTimer: 0,
                             gameSynced: false,
                             syncTries: 0,
-                            syncedMeta: [],
                             prevOnSnapshot: false,
                             wasU20LogOff: false,
                             wasChatQuiet: false,
-                            rafWrapped: false,
-                            touchBound: false,
-                            origRaf: null,
-                            origCaf: null,
-                            lastRafAt: 0,
-                            pending: {},
-                            nextId: 910000
+                            touchBound: false
                         };
                     }
                     S.on = !!ulOn;
@@ -1325,19 +1340,49 @@ class GameTabManager(
                         } catch (eP) {}
                     };
 
+                    var syncRenderFlag = function() {
+                        if (!S.on) {
+                            window.__vlmUltraLightOn = false;
+                            window.__vlmUltraLightAwake = false;
+                            window.__vlmUltraLightSkipRender = false;
+                            try {
+                                if (root) root.classList.remove('__vlm-ul-awake');
+                            } catch (eAw0) {}
+                            return;
+                        }
+                        var now = Date.now();
+                        var orbitBusy = !!window.__vlmOrbitSpyActive;
+                        var userAwake = (now - (S.lastTouch || 0)) < 10000;
+                        var stealthOn = !!(root && root.classList.contains('__vlm-stealth'));
+                        var modalLock = !!((window.__vlmModalLockUntil || 0) > now);
+                        var modalOpen = false;
+                        try {
+                            var md = document.getElementById('modal');
+                            if (md && !md.classList.contains('hidden')) modalOpen = true;
+                        } catch (eMd) {}
+                        var awake = orbitBusy || userAwake || stealthOn || modalLock || modalOpen;
+                        window.__vlmUltraLightOn = true;
+                        window.__vlmUltraLightAwake = awake;
+                        window.__vlmUltraLightSkipRender = !awake;
+                        try {
+                            if (root) {
+                                if (awake) root.classList.add('__vlm-ul-awake');
+                                else root.classList.remove('__vlm-ul-awake');
+                            }
+                        } catch (eAw1) {}
+                    };
+                    window.__vlmUltraLightSyncRenderFlag = syncRenderFlag;
+
                     var markUserTouch = function(ev) {
                         if (ev && ev.isTrusted === false) return;
                         S.lastTouch = Date.now();
                         if (!S.on) return;
-                        try { if (root) root.classList.add('__vlm-ul-awake'); } catch (eW1) {}
+                        syncRenderFlag();
                         if (S.wakeTimer) clearTimeout(S.wakeTimer);
                         S.wakeTimer = setTimeout(function() {
                             S.wakeTimer = 0;
-                            if (!S.on) return;
-                            if (Date.now() - (S.lastTouch || 0) >= 9800 && !window.__vlmOrbitSpyActive) {
-                                try { if (root) root.classList.remove('__vlm-ul-awake'); } catch (eW2) {}
-                            }
-                        }, 10000);
+                            syncRenderFlag();
+                        }, 10050);
                     };
 
                     if (!S.touchBound) {
@@ -1345,242 +1390,6 @@ class GameTabManager(
                         window.addEventListener('pointerdown', markUserTouch, true);
                         window.addEventListener('touchstart', markUserTouch, { capture: true, passive: true });
                     }
-
-                    if (!S.rafWrapped && typeof window.requestAnimationFrame === 'function') {
-                        S.rafWrapped = true;
-                        S.origRaf = window.requestAnimationFrame.bind(window);
-                        S.origCaf = typeof window.cancelAnimationFrame === 'function'
-                            ? window.cancelAnimationFrame.bind(window)
-                            : function() {};
-
-                        window.requestAnimationFrame = function(cb) {
-                            var st = window.__vlmUltraLight;
-                            if (!st || !st.on || typeof cb !== 'function') {
-                                return S.origRaf(cb);
-                            }
-                            var now = Date.now();
-                            var orbitBusy = !!window.__vlmOrbitSpyActive;
-                            var userAwake = (now - (st.lastTouch || 0)) < 10000;
-                            var autoScanAwake = !!(root && root.classList.contains('__vlm-stealth')) || !!((window.__vlmModalLockUntil || 0) > now);
-                            var modalOpen = autoScanAwake;
-                            if (!modalOpen) {
-                                try {
-                                    var md = document.getElementById('modal');
-                                    if (md && !md.classList.contains('hidden')) {
-                                        modalOpen = true;
-                                    }
-                                } catch (eMd) {}
-                            }
-
-                            if (orbitBusy || userAwake || modalOpen) {
-                                try { if (root && !root.classList.contains('__vlm-ul-awake')) root.classList.add('__vlm-ul-awake'); } catch (eAw1) {}
-                                st.lastRafAt = now;
-                                return S.origRaf(cb);
-                            }
-                            try { if (root && root.classList.contains('__vlm-ul-awake')) root.classList.remove('__vlm-ul-awake'); } catch (eAw2) {}
-
-                            var wait = 500 - (now - (st.lastRafAt || 0));
-                            if (wait <= 16) {
-                                st.lastRafAt = now;
-                                return S.origRaf(cb);
-                            }
-                            var fakeId = ++st.nextId;
-                            var entry = { tid: 0, rid: 0, canceled: false };
-                            st.pending[fakeId] = entry;
-                            entry.tid = setTimeout(function() {
-                                entry.tid = 0;
-                                if (entry.canceled) { delete st.pending[fakeId]; return; }
-                                st.lastRafAt = Date.now();
-                                entry.rid = S.origRaf(function(ts) {
-                                    delete st.pending[fakeId];
-                                    if (!entry.canceled) cb(ts);
-                                });
-                            }, wait);
-                            return fakeId;
-                        };
-
-                        window.cancelAnimationFrame = function(id) {
-                            var st = window.__vlmUltraLight;
-                            var entry = st && st.pending && st.pending[id];
-                            if (entry) {
-                                entry.canceled = true;
-                                if (entry.tid) clearTimeout(entry.tid);
-                                if (entry.rid) S.origCaf(entry.rid);
-                                delete st.pending[id];
-                                return;
-                            }
-                            return S.origCaf(id);
-                        };
-                    }
-
-                    var noAcc = function(str) {
-                        return String(str || '').toLowerCase().normalize('NFD')
-                            .replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd')
-                            .replace(/\s+/g, ' ').trim();
-                    };
-
-                    var runLowSpecSync = function(turnOn) {
-                        if (turnOn && (!S.on || S.gameSynced)) return;
-                        if (turnOn && S.syncTries >= 4) return;
-                        if (!turnOn && (!S.syncedMeta || !S.syncedMeta.length)) return;
-                        var now = Date.now();
-                        var hasHud = !!(document.getElementById('modeSw') || document.getElementById('ktcBtn') || document.getElementById('mswBtn') || document.getElementById('u20menu'));
-                        var modalBusy = !!(window.__vlmModalLockUntil && now < window.__vlmModalLockUntil);
-                        var stealthBusy = !!(root && root.classList.contains('__vlm-stealth'));
-                        var md = document.getElementById('modal');
-                        var modalVisible = !!(md && !md.classList.contains('hidden'));
-                        if (!hasHud || modalBusy || stealthBusy || modalVisible) {
-                            if (turnOn) {
-                                S.syncTries++;
-                                if (S.syncTries < 4 && S.on) {
-                                    S.syncTimer = setTimeout(function() { runLowSpecSync(true); }, 6000);
-                                }
-                            } else if (S.restoreTries < 3 && !S.on) {
-                                S.restoreTries = (S.restoreTries || 0) + 1;
-                                S.syncTimer = setTimeout(function() { runLowSpecSync(false); }, 1500);
-                            }
-                            return;
-                        }
-
-                        var findSysBtn = function() {
-                            var u20More = document.querySelector('#u20menu [data-u="more"]');
-                            if (u20More && !u20More.disabled && u20More.offsetParent !== null) return u20More;
-                            var ids = ['sysBtn', 'heThongBtn', 'btnSys', 'u20sys', 'setBtn', 'optBtn'];
-                            for (var i = 0; i < ids.length; i++) {
-                                var b = document.getElementById(ids[i]);
-                                if (b && !b.disabled && b.offsetParent !== null) return b;
-                            }
-                            var qs = document.querySelectorAll('button, [role="button"], a');
-                            for (var j = 0; j < Math.min(qs.length, 220); j++) {
-                                var q = qs[j];
-                                if (!q || q.disabled || q.offsetParent === null) continue;
-                                if (q.closest && q.closest('#modal, #chatLines, #u20lines, #logBox, #u20log')) continue;
-                                var tx = noAcc(q.textContent || q.getAttribute('title') || q.getAttribute('aria-label') || '');
-                                if (tx === 'he thong') return q;
-                            }
-                            return null;
-                        };
-
-                        var sysBtn = findSysBtn();
-                        if (!sysBtn) {
-                            if (turnOn) {
-                                S.syncTries++;
-                                if (S.syncTries < 4 && S.on) S.syncTimer = setTimeout(function() { runLowSpecSync(true); }, 6000);
-                            }
-                            return;
-                        }
-
-                        if (turnOn) S.syncTries++;
-                        window.__vlmModalLockUntil = Date.now() + 4500;
-                        var usedSharedStealth = !!(window.__vlmStealth && typeof window.__vlmStealth.enter === 'function');
-                        if (usedSharedStealth) {
-                            window.__vlmStealth.enter();
-                        } else {
-                            try { if (root) root.classList.add('__vlm-stealth'); } catch (eSt) {}
-                        }
-
-                        var finishSync = function() {
-                            try {
-                                var mEnd = document.getElementById('modal');
-                                if (mEnd && !mEnd.classList.contains('hidden')) {
-                                    var xBtn = document.getElementById('mClose');
-                                    if (xBtn) xBtn.click();
-                                    else mEnd.click();
-                                }
-                                if (document.body && document.body.classList.contains('u20win')) {
-                                    var wxBtn = document.getElementById('u20wx');
-                                    if (wxBtn) wxBtn.click();
-                                }
-                            } catch (eCl) {}
-                            setTimeout(function() {
-                                if (usedSharedStealth && window.__vlmStealth && typeof window.__vlmStealth.leave === 'function') {
-                                    window.__vlmStealth.leave();
-                                } else {
-                                    try { if (root) root.classList.remove('__vlm-stealth'); } catch (eSt2) {}
-                                }
-                                window.__vlmModalLockUntil = 0;
-                            }, 160);
-                        };
-
-                        try { sysBtn.click(); } catch (eClick) { finishSync(); return; }
-
-                        setTimeout(function() {
-                            try {
-                                var mBody = document.getElementById('mBody') || document.getElementById('modal');
-                                if (!mBody) { finishSync(); return; }
-                                var tabs = mBody.querySelectorAll('button, [role="tab"], a');
-                                for (var ti = 0; ti < tabs.length; ti++) {
-                                    var tt = noAcc(tabs[ti].textContent || '');
-                                    if (tt === 'tuy chon' || tt === 'cai dat' || tt === 'hien thi') {
-                                        try { tabs[ti].click(); } catch (eTab) {}
-                                        break;
-                                    }
-                                }
-                                setTimeout(function() {
-                                    try {
-                                        var area = document.getElementById('mBody') || document.getElementById('modal');
-                                        if (area) {
-                                            var cbs = area.querySelectorAll('input[type="checkbox"]');
-                                            for (var ci = 0; ci < cbs.length; ci++) {
-                                                var cb = cbs[ci];
-                                                if (!cb || cb.disabled) continue;
-                                                var row = cb.closest('label, .qrow, .opt, .row, li, tr') || cb.parentElement;
-                                                if (row && row.querySelectorAll && row.querySelectorAll('input[type="checkbox"]').length > 1) {
-                                                    row = cb.parentElement;
-                                                }
-                                                if (row && row.querySelectorAll && row.querySelectorAll('input[type="checkbox"]').length > 1) continue;
-                                                var rt = noAcc(row ? row.textContent : '');
-                                                if (!rt || rt.length > 160) continue;
-                                                if (turnOn) {
-                                                    if (cb.checked) continue;
-                                                    if (rt.indexOf('man hinh den') >= 0 || rt.indexOf('tat man hinh') >= 0 ||
-                                                        rt.indexOf('tu dong') >= 0 || rt.indexOf('auto') >= 0 ||
-                                                        rt.indexOf('am thanh') >= 0 || rt.indexOf('nhac') >= 0 ||
-                                                        rt.indexOf('chat') >= 0 || rt.indexOf('tin nhan') >= 0 ||
-                                                        rt.indexOf('kenh') >= 0 || rt.indexOf('thong bao') >= 0 ||
-                                                        rt.indexOf('dang xuat') >= 0 || rt.indexOf('xoa') >= 0) continue;
-                                                    var wantOn = (rt.indexOf('tiet kiem') >= 0 ||
-                                                        rt.indexOf('giam hieu ung') >= 0 ||
-                                                        rt.indexOf('an hieu ung') >= 0 ||
-                                                        rt.indexOf('tat hieu ung') >= 0 ||
-                                                        rt.indexOf('an nguoi choi') >= 0 ||
-                                                        rt.indexOf('an nhan vat khac') >= 0 ||
-                                                        rt.indexOf('an sat thuong') >= 0 ||
-                                                        rt.indexOf('an chu bay') >= 0 ||
-                                                        rt.indexOf('che do nhe') >= 0 ||
-                                                        rt.indexOf('do hoa thap') >= 0);
-                                                    if (wantOn) {
-                                                        try {
-                                                            cb.click();
-                                                            S.syncedMeta.push({ id: cb.id || '', text: rt });
-                                                        } catch (eCb) {}
-                                                    }
-                                                } else if (cb.checked) {
-                                                    var matched = false;
-                                                    for (var si = 0; si < S.syncedMeta.length; si++) {
-                                                        var sm = S.syncedMeta[si];
-                                                        if ((sm.id && cb.id === sm.id) || (sm.text && rt === sm.text)) {
-                                                            matched = true;
-                                                            break;
-                                                        }
-                                                    }
-                                                    if (matched) {
-                                                        try { cb.click(); } catch (eCb2) {}
-                                                    }
-                                                }
-                                            }
-                                            if (turnOn) S.gameSynced = true;
-                                            else { S.syncedMeta = []; S.gameSynced = false; }
-                                        }
-                                    } finally {
-                                        finishSync();
-                                    }
-                                }, 260);
-                            } catch (eIn) {
-                                finishSync();
-                            }
-                        }, 360);
-                    };
 
                     var restoreChatUi = function() {
                         try {
@@ -1627,20 +1436,16 @@ class GameTabManager(
                         ensureCss();
                         if (root) {
                             root.classList.add('__vlm-ul-on');
-                            root.classList.remove('__vlm-ul-awake');
                         }
                         if (document.body) {
                             document.body.classList.remove('__vlm-ul-on');
                             document.body.classList.remove('__vlm-ul-awake');
                         }
+                        syncRenderFlag();
                         pruneChatDom();
                         if (S.pruneTimer) clearInterval(S.pruneTimer);
                         S.pruneTimer = setInterval(pruneChatDom, 30000);
-                        if (S.syncTimer) clearTimeout(S.syncTimer);
-                        if (!S.gameSynced) {
-                            S.syncTries = 0;
-                            S.syncTimer = setTimeout(function() { runLowSpecSync(true); }, 4200);
-                        }
+                        if (S.syncTimer) { clearTimeout(S.syncTimer); S.syncTimer = 0; }
                     } else {
                         if (S.pruneTimer) { clearInterval(S.pruneTimer); S.pruneTimer = 0; }
                         if (S.syncTimer) { clearTimeout(S.syncTimer); S.syncTimer = 0; }
@@ -1653,22 +1458,18 @@ class GameTabManager(
                             document.body.classList.remove('__vlm-ul-on');
                             document.body.classList.remove('__vlm-ul-awake');
                         }
+                        syncRenderFlag();
                         var cssEls = document.querySelectorAll('#' + CSS_ID);
                         for (var si = 0; si < cssEls.length; si++) {
                             try { cssEls[si].remove(); } catch (eCss) {}
                         }
                         restoreChatUi();
                         S.prevOnSnapshot = false;
-                        if (S.syncedMeta && S.syncedMeta.length > 0) {
-                            S.restoreTries = 0;
-                            S.syncTimer = setTimeout(function() { runLowSpecSync(false); }, 180);
-                        } else {
-                            S.gameSynced = false;
-                            S.syncTries = 0;
-                        }
+                        S.gameSynced = false;
+                        S.syncTries = 0;
                         try { window.dispatchEvent(new Event('resize')); } catch (eRz1) {}
-                        if (typeof S.origRaf === 'function') {
-                            S.origRaf(function() {
+                        if (typeof window.requestAnimationFrame === 'function') {
+                            window.requestAnimationFrame(function() {
                                 restoreChatUi();
                                 try { window.dispatchEvent(new Event('resize')); } catch (eRz2) {}
                             });

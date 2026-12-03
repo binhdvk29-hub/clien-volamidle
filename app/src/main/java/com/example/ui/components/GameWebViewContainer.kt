@@ -89,12 +89,13 @@ fun GameWebViewContainer(
                 }
                 val lastLayoutKey = rootLayout.tag as? String
 
+                val activeSelected = if (safeCount == 0) 0 else selectedTabIndex.coerceIn(0, safeCount - 1)
                 val visibleIndices: List<Int> = if (layoutMode == ViewLayoutMode.SINGLE_TAB) {
                     if (safeCount == 0) emptyList() else listOf(keySelected)
                 } else {
                     (0 until safeCount).toList()
                 }
-                tabManager.updateVisibleTabs(visibleIndices.toSet())
+                tabManager.updateVisibleTabs(visibleIndices.toSet(), activeSelected)
 
                 val allTabIndices = (0 until safeCount).toList()
                 for (index in allTabIndices) {

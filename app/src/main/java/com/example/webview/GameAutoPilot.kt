@@ -459,9 +459,9 @@ class GameAutoPilot(
 ) {
     companion object {
         private const val TICK_MS = 25_000L
-        private const val FULL_EVERY = 5L
+        private const val FULL_EVERY = 24L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-102"
+        const val SCRIPT_VER = "vlmauto-103"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -844,7 +844,7 @@ class GameAutoPilot(
         for (i in 0 until tabCount().coerceAtMost(installedUrl.size)) {
             val tabCfg = cfgs[i]
             if (!tabCfg.on) continue
-            val offsetMs = if (immediate) 0L else 120L * delayIdx
+            val offsetMs = if (immediate) 0L else 220L * delayIdx
             delayIdx++
             if (offsetMs == 0L) {
                 injectTab(
@@ -2300,6 +2300,7 @@ class GameAutoPilot(
         var end = Date.now() + ms;
         while (!b.dataset.xong && Date.now() < end) await sleep(120);
         if (!b.dataset.xong) return { ok: false, why: 'hết giờ' };
+        if (act !== 'info') A.infoFetchedAt = 0;
         try { return JSON.parse(b.dataset.kq || '{}'); } catch (e) { return { ok: false, why: 'kết quả lạ' }; }
       } finally {
         try { b.remove(); } catch (e) {}
@@ -2366,12 +2367,21 @@ class GameAutoPilot(
         if (dm) i.mode = dm;
       }
       A.info = i;
+      A.infoFetchedAt = Date.now();
       return i;
     }
     A.infoFailStreak = (A.infoFailStreak | 0) + 1;
     var fb = buildFallbackInfoFromState();
     A.info = fb;
+    A.infoFetchedAt = 0;
     return fb;
+  }
+
+  async function getCachedInfo(maxAgeMs) {
+    if (A.info && !A.info._fallback && (Date.now() - (A.infoFetchedAt || 0)) <= (maxAgeMs || 1800)) {
+      return A.info;
+    }
+    return await info();
   }
 
   async function troThu(I) {
@@ -8014,7 +8024,7 @@ class GameAutoPilot(
           A.pendingTick = true;
           return false;
         }
-        var Ic = (await info()) || I0;
+        var Ic = (await getCachedInfo(1800)) || I0;
         syncDailyDoneFlags(Ic);
         try { await fn(Ic); } catch (eStep) {
           if (ready('err_' + tag, 30000)) note('[Loi ' + tag + '] ' + (eStep && eStep.message ? eStep.message : eStep));
@@ -8034,10 +8044,12 @@ class GameAutoPilot(
       }
 
       // BUOC 2: Viec ngay can mo bang/modal -> chay TRUOC khi chui vao Pho Ban / Thien Bao Kho de khong bi bo sot
-      var Ipre = (await info()) || I0;
+      var Ipre = (await getCachedInfo(1800)) || I0;
       syncDailyDoneFlags(Ipre);
       var inBusyZone = !!(Ipre.dg || Ipre.tower || Ipre.sat || Ipre.dead || isInTowerNow() || isInTbkNow());
       if (!inBusyZone && A.cfg.on && (A.cfgSeq | 0) === runSeq) {
+        var prevBangPd = dayGet('bangPd');
+        var prevBangLb = dayGet('bangLbdt');
         var modalTasks = A.cfg.thapNeDon ? [
           [khan, 'khan'],
           [muaVaDungTinVatThienBaoKho, 'bangHoi'],
@@ -8055,8 +8067,9 @@ class GameAutoPilot(
         for (var mi = 0; mi < modalTasks.length; mi++) {
           if (!await safeStep(modalTasks[mi][0], modalTasks[mi][1])) break;
         }
-        // Neu vua doi LBDT/Goi Phuc Duyen tu Bang Hoi -> mo Phuc Duyen / mua bo sung ngay
-        if (!A.cfg.thapNeDon && A.cfg.pd && A.cfg.on && (A.cfgSeq | 0) === runSeq) {
+        // Chi mo lai Phuc Duyen / mua LBDT ngay neu Bang Hoi vua doi them trong nhip nay
+        if (!A.cfg.thapNeDon && A.cfg.pd && A.cfg.on && (A.cfgSeq | 0) === runSeq &&
+            (dayGet('bangPd') !== prevBangPd || dayGet('bangLbdt') !== prevBangLb)) {
           delete A.cool.pd_open;
           await safeStep(daTau, 'pdAfterBang');
         }

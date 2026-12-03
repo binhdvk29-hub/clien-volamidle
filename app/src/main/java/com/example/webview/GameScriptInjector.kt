@@ -1378,7 +1378,10 @@ object GameScriptInjector {
                 }
 
                 function shouldSkipAllRender() {
-                    return !!(window.__isSleepMode || window.__isAppInBackground);
+                    if (window.__isSleepMode || window.__isAppInBackground) return true;
+                    if (window.__vlmUltraLightSkipRender) return true;
+                    if (window.__vlmMultiTabUnselected && ((window.__vlmFrameSeq || 0) % 2 !== 0)) return true;
+                    return false;
                 }
 
                 function ensureClearedForFrame(ctx, origClear) {
@@ -1597,8 +1600,15 @@ object GameScriptInjector {
             let nextRafHandleId = 1;
 
             window.requestAnimationFrame = function(callback) {
+                if (window.__vlmUltraLightSyncRenderFlag) {
+                    try { window.__vlmUltraLightSyncRenderFlag(); } catch (eUl0) {}
+                }
                 const targetInterval = window.__targetFrameIntervalMs || 33;
-                const bgInterval = window.__isSleepMode ? 340 : 240;
+                const isUltraSleeping = !!(window.__vlmUltraLightOn && !window.__vlmUltraLightAwake);
+                const isMultiThrottled = !!(window.__vlmMultiTabUnselected && !window.__isUserTouching);
+                const bgInterval = window.__isSleepMode
+                    ? 135
+                    : (window.__isAppInBackground ? 125 : (isUltraSleeping ? 115 : 95));
                 const handleId = nextRafHandleId++;
                 const handle = { timer: null, innerTimer: null, rafId: null, done: false };
                 pendingRafHandles.set(handleId, handle);
@@ -1618,16 +1628,21 @@ object GameScriptInjector {
                     const elapsed = now - lastFrameTime;
                     lastFrameTime = now;
 
-                    const safeDelta = (elapsed > 0 && elapsed <= 50) ? elapsed : Math.min(Math.max(elapsed, 16), 50);
+                    // Trần safeDelta = 155ms (< 166.7ms = 10 substep 1/60s của game loop) để KHÔNG bị
+                    // cắt mất bước mô phỏng N2 -> tốc độ logic luôn đạt đúng 1.0x trên tab nền/Siêu nhẹ/nhiều tab.
+                    const safeDelta = elapsed > 0 ? Math.min(elapsed, 155) : 0;
                     virtualTime += safeDelta;
                     window.__vlmFrameSeq = ((window.__vlmFrameSeq || 0) + 1) | 0;
+                    if (window.__vlmUltraLightSyncRenderFlag) {
+                        try { window.__vlmUltraLightSyncRenderFlag(); } catch (eUl1) {}
+                    }
 
                     try {
                         callback(virtualTime);
                     } catch(err) {}
                 }
 
-                if (window.__isAppInBackground || window.__isSleepMode || !originalRAF) {
+                if (window.__isAppInBackground || window.__isSleepMode || isUltraSleeping || isMultiThrottled || !originalRAF) {
                     handle.timer = setTimeout(function() {
                         invokeSmoothly(performance.now());
                     }, bgInterval);
