@@ -221,7 +221,7 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("switchMode"))
         assertTrue(script.contains("prevKey"))
         assertTrue(script.contains("var VER = '" + GameAutoPilot.SCRIPT_VER + "';"))
-        assertEquals("vlmauto-103", GameAutoPilot.SCRIPT_VER)
+        assertEquals("vlmauto-104", GameAutoPilot.SCRIPT_VER)
         assertTrue(script.contains("'ctrlBtn'"))
         assertTrue(script.contains("tu dieu khien"))
         assertTrue(script.contains("[data-u=\"quest\"]"))
@@ -443,5 +443,35 @@ class AutoPilotAndOptTest {
         val gcScript = GameScriptInjector.buildDomGarbageCollectionScript()
         assertTrue(gcScript.contains("items.length > 12"))
         assertTrue(gcScript.contains("const maxFloating = 4;"))
+    }
+
+    @Test
+    fun afterDailyTransition_protectsPostActivityTowerAndFarmReturn() {
+        val afterTowerJson = """{"on":true,"dt":true,"st":true,"pb":true,"tbk":true,"afterDailyEnabled":true,"afterDailyFarm":false,"thap":true,"thapAfterMode":"ORBIT"}"""
+        val pilot = GameAutoPilot(
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            tabCount = { 1 },
+            initialConfigJsonForTab = { null },
+            webViewAt = { null },
+            isTabActive = { false },
+            isSystemRunning = { true }
+        )
+        val script = pilot.buildAutoScript(0, afterTowerJson, 0L, immediate = true)
+        assertTrue(script.contains("if (A.cool.st_soft_skip && nowSweep7 >= A.cool.st_soft_skip) delete A.cool.st_soft_skip;"))
+        assertTrue(script.contains("if (A.cool.pb_soft_skip && nowSweep7 >= A.cool.pb_soft_skip) delete A.cool.pb_soft_skip;"))
+        assertTrue(script.contains("if (A.cool.pld_skip && nowSweep7 >= A.cool.pld_skip) delete A.cool.pld_skip;"))
+        assertTrue(script.contains("A.dtLastProgressAt > 0 && (Date.now() - A.dtLastProgressAt > 30 * 60000)"))
+        assertTrue(script.contains("A.stNoHelperSince"))
+        assertTrue(script.contains("now - A.pldIdleSince > 18000"))
+        assertTrue(script.contains("now + 30 * 60000"))
+        assertTrue(script.contains("A.pbxDomVerifiedToday"))
+        assertTrue(script.contains("getPbApiRem"))
+        assertTrue(script.contains("if (inTowerRightNow)"))
+        assertTrue(script.contains("tower_reenter"))
+        assertTrue(script.contains("apiSaysNotTower"))
+        assertTrue(script.contains("stSaysNotTower"))
+        assertTrue(script.contains("pldDoneA"))
+        assertTrue(script.contains("(mode === 'quest' || mode === 'dg' || mode === 'tbk')"))
+        assertTrue(script.contains("acts.push('PhongLangDo')"))
     }
 }

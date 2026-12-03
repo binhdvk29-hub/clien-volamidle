@@ -516,4 +516,28 @@ class ExampleRobolectricTest {
       org.robolectric.shadows.ShadowLooper.idleMainLooper()
     }
   }
+
+  @Test
+  fun `autoConfig roundTrips afterDailyEnabled tower and farm selections accurately`() {
+    val afterTowerCfg = com.example.webview.AutoConfig.fromJson(
+      """{"on":true,"dt":true,"st":true,"pb":true,"tbk":true,"afterDailyEnabled":true,"afterDailyFarm":false,"thap":true,"thapAfterMode":"ORBIT"}"""
+    )
+    assertTrue(afterTowerCfg.afterDailyEnabled)
+    assertFalse(afterTowerCfg.afterDailyFarm)
+    assertTrue(afterTowerCfg.thap)
+    assertEquals(com.example.webview.AutoConfig.THAP_MODE_ORBIT, afterTowerCfg.thapAfterMode)
+
+    val towerJson = afterTowerCfg.toJson()
+    assertTrue(towerJson.optBoolean("afterDailyEnabled"))
+    assertFalse(towerJson.optBoolean("afterDailyFarm"))
+    assertTrue(towerJson.optBoolean("thap"))
+
+    val afterFarmCfg = com.example.webview.AutoConfig.fromJson(
+      """{"on":true,"dt":true,"st":true,"pb":true,"tbk":false,"afterDailyEnabled":true,"afterDailyFarm":true,"thap":true,"farmMap":"Vi sơn đảo"}"""
+    )
+    assertTrue(afterFarmCfg.afterDailyEnabled)
+    assertTrue(afterFarmCfg.afterDailyFarm)
+    assertFalse(afterFarmCfg.thap)
+    assertEquals("Vi sơn đảo", afterFarmCfg.farmMap)
+  }
 }

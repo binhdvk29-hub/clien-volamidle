@@ -461,7 +461,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 24L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-103"
+        const val SCRIPT_VER = "vlmauto-104"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -1379,6 +1379,11 @@ class GameAutoPilot(
       A.cool = {};
       A.lastMapSelected = '';
       A.pbOut = 0;
+      A.pbSoftSkipCount = 0;
+      A.stSoftSkipCount = 0;
+      A.stNoHelperSince = 0;
+      A.towerStuckDomSince = 0;
+      A._lastAfterDailyLogSig = '';
       A.tbkFailCount = 0;
       delete A.cool.tbk_tinvat;
       delete A.cool.tbk_use_tinvat;
@@ -1429,6 +1434,13 @@ class GameAutoPilot(
         localStorage.removeItem(keyName);
       }
       A.pbOut = 0;
+      A.pbSoftSkipCount = 0;
+      A.stSoftSkipCount = 0;
+      A.stNoHelperSince = 0;
+      A.towerStuckDomSince = 0;
+      A.pbxDomVerifiedToday = '';
+      A.pbxApiBaseline = 0;
+      A._lastAfterDailyLogSig = '';
       A.tbkFailCount = 0;
       delete A.cool.tbk_tinvat;
       delete A.cool.tbk_use_tinvat;
@@ -1491,12 +1503,14 @@ class GameAutoPilot(
     A.immediate = true;
     A.immUntil = Math.max(A.immUntil || 0, Date.now() + 120000);
     // Xóa các cooldown kiểm tra chế độ / map / lượt hoạt động để đối chiếu lại tình trạng thực tế
+    var nowSweep7 = Date.now();
     delete A.cool.mode_quest;
     delete A.cool.mode_dg;
     delete A.cool.mode_farm;
     delete A.cool.mode_tower;
-    delete A.cool.st_soft_skip;
-    delete A.cool.pb_soft_skip;
+    if (A.cool.st_soft_skip && nowSweep7 >= A.cool.st_soft_skip) delete A.cool.st_soft_skip;
+    if (A.cool.pb_soft_skip && nowSweep7 >= A.cool.pb_soft_skip) delete A.cool.pb_soft_skip;
+    if (A.cool.pld_skip && nowSweep7 >= A.cool.pld_skip) delete A.cool.pld_skip;
     delete A.cool.select_map;
     delete A.cool.ldt;
     delete A.cool.lb;
@@ -2265,6 +2279,23 @@ class GameAutoPilot(
 
   var MODE_VI = { farm: 'Luyện Công', dg: 'Phó Bản', tower: 'Leo Tháp', quest: 'Nhiệm Vụ' };
   var pbXong = function () { return dayGet('pbx') > 0; };
+  var getPbApiRem = function (I) {
+    var out = { hasPos: false, hasZero: false, maxPos: 0 };
+    if (!I) return out;
+    var vals = [I.pbCon, I.dgCon, I.dgLeft, (I.pb ? I.pb.con : null)];
+    for (var vi = 0; vi < vals.length; vi++) {
+      var v = vals[vi];
+      if (typeof v === 'number' && isFinite(v)) {
+        if (v > 0) {
+          out.hasPos = true;
+          if (v > out.maxPos) out.maxPos = v;
+        } else {
+          out.hasZero = true;
+        }
+      }
+    }
+    return out;
+  };
   var stXong = function () { return dayGet('stx') > 0; };
   var tbkXong = function () { return dayGet('tbkx2') > 0; };
   var tbkClearXong = function () {
@@ -2390,7 +2421,7 @@ class GameAutoPilot(
     var dtMax = (dt.max | 0) > 0 ? (dt.max | 0) : 200;
     var dtRemZero = (typeof dt.con === 'number' && dt.con <= 0);
     var dtDoneNow = !!(dt.du || dtRemZero || ((dt.today | 0) >= dtMax && ((I.ldt | 0) <= 0 || dtRemZero)));
-    var dtStallNow = !!(A.cool.dt_stall_skip && Date.now() < A.cool.dt_stall_skip);
+    var dtStallNow = !!((A.dtLastProgressAt > 0 && (Date.now() - A.dtLastProgressAt > 30 * 60000)) || (A.cool.dt_stall_skip && Date.now() < A.cool.dt_stall_skip));
     var dtPendingNow = !!(A.cfg.dt && (I.lvl | 0) >= 20 && !dtDoneNow && !dtStallNow);
     var wantDt = !!A.cfg.dt;
     var wantSt = !!(A.cfg.st && !dtPendingNow);
@@ -7190,18 +7221,17 @@ class GameAutoPilot(
       A.pbOut = 0;
       note('Phó Bản quá 3 giờ không dứt → nhả về lịch bình thường (10p quét lại)');
     } else if (A.cfg.pb && !pbXong()) {
-      var pbHetApi = (typeof I.pbCon === 'number' && I.pbCon <= 0) ||
-        (typeof I.dgCon === 'number' && I.dgCon <= 0) ||
-        (typeof I.dgLeft === 'number' && I.dgLeft <= 0) ||
-        (I.pb && typeof I.pb.con === 'number' && I.pb.con <= 0) ||
-        isDungeonListExhaustedInDom();
+      var pbApi = getPbApiRem(I);
+      var pbHetApi = pbApi.hasZero || isDungeonListExhaustedInDom();
       if (pbHetApi) {
         dayAdd('pbx', 1);
         A.pbOut = 0;
         A.pbStartedAt = 0;
+        A.pbSoftSkipCount = 0;
         note('xong phó bản hôm nay → chuyển tiếp hoạt động');
       } else {
         var trong = !!(I.dg || (stFresh && A.st.noi === 'phoban'));
+        if (trong) A.pbSoftSkipCount = 0;
         var ltOk = !stFresh || !A.st.lt || A.st.lt === 'noi' || A.st.lt === 'khong';
         var lien = A.pbSeen && now - A.pbSeen < 180000;
         A.pbSeen = now;
@@ -7213,29 +7243,39 @@ class GameAutoPilot(
           var pbProbeRes = await probeDungeonInQuestTab();
           if (pbProbeRes && pbProbeRes.checked && pbProbeRes.exhausted) {
             dayAdd('pbx', 1);
+            A.pbxDomVerifiedToday = vnDay();
+            A.pbxApiBaseline = pbApi.maxPos;
             delete A.cool.pb_soft_skip;
+            A.pbSoftSkipCount = 0;
             A.pbOut = 0;
             A.pbStartedAt = 0;
             note('Xác minh Nhiệm vụ -> Phó bản hết lượt -> chuyển tiếp hoạt động');
           } else if (pbProbeRes && pbProbeRes.checked && !pbProbeRes.exhausted && (now - A.pbOut > 75000)) {
-            A.cool.pb_soft_skip = now + 3 * 60000;
+            A.pbSoftSkipCount = (A.pbSoftSkipCount | 0) + 1;
+            var pbSkipMin = (A.pbSoftSkipCount >= 2) ? 15 : 5;
+            A.cool.pb_soft_skip = now + pbSkipMin * 60000;
             A.pbOut = 0;
             A.pbStartedAt = 0;
-            note('Phó Bản còn lượt nhưng chưa vào được sau 75s (lag/kẹt đường) -> tạm nghỉ 3p rồi thử lại');
+            note('Phó Bản còn lượt nhưng chưa vào được sau 75s (lag/kẹt đường) -> tạm nghỉ ' + pbSkipMin + 'p rồi thử lại');
           }
         } else if ((ltOk && (now - A.pbOut > 75000)) || (now - A.pbOut > 95000)) {
           var pbProbeFinal = await probeDungeonInQuestTab();
           if (pbProbeFinal && pbProbeFinal.checked && pbProbeFinal.exhausted) {
             dayAdd('pbx', 1);
+            A.pbxDomVerifiedToday = vnDay();
+            A.pbxApiBaseline = pbApi.maxPos;
             delete A.cool.pb_soft_skip;
+            A.pbSoftSkipCount = 0;
             A.pbOut = 0;
             A.pbStartedAt = 0;
             note('Xác minh Nhiệm vụ -> Phó bản hết lượt hôm nay -> chuyển tiếp hoạt động');
           } else {
-            A.cool.pb_soft_skip = now + 3 * 60000;
+            A.pbSoftSkipCount = (A.pbSoftSkipCount | 0) + 1;
+            var pbSkipMinF = (A.pbSoftSkipCount >= 2) ? 15 : 5;
+            A.cool.pb_soft_skip = now + pbSkipMinF * 60000;
             A.pbOut = 0;
             A.pbStartedAt = 0;
-            note('Chưa xác nhận hết lượt Phó Bản sau 75s -> tạm bỏ qua 3p để quét lại (không khóa cả ngày)');
+            note('Chưa xác nhận hết lượt Phó Bản sau 75s -> tạm bỏ qua ' + pbSkipMinF + 'p để quét lại (không khóa cả ngày)');
           }
         }
       }
@@ -7555,35 +7595,62 @@ class GameAutoPilot(
     if (stHetApi && !stXong()) dayAdd('stx', 1);
     if (I.sat || (typeof A.stLastLb === 'number' && (I.lb | 0) < A.stLastLb)) {
       A.stIdleSince = 0;
+      A.stNoHelperSince = 0;
+      A.stSoftSkipCount = 0;
       delete A.cool.st_soft_skip;
     }
     A.stLastLb = (I.lb | 0);
     var onBoatNow = !!(stFresh && A.st.noi === 'thuyen');
+    if (onBoatNow) {
+      delete A.cool.pld_skip;
+      A.pldIdleSince = 0;
+    }
     var stHelperConfirmed = !!(!I._fallback && I.autoSt === true);
-    if (A.cfg.st && stHelperConfirmed && lv >= 20 && (I.lb | 0) > 0 && !stXong() && !dtCon && mode === 'quest' && !onBoatNow && !I.sat && !I.dg && !I.dead) {
-      if (!A.stIdleSince) A.stIdleSince = now;
-      else if (now - A.stIdleSince > 75000) {
-        A.cool.st_soft_skip = now + 8 * 60000;
+    var stWaitEligible = !!(A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong() && !dtCon && mode === 'quest' && !onBoatNow && !I.sat && !I.dg && !I.dead);
+    if (stWaitEligible) {
+      if (stHelperConfirmed) {
+        A.stNoHelperSince = 0;
+        if (!A.stIdleSince) A.stIdleSince = now;
+        else if (now - A.stIdleSince > 75000) {
+          A.stSoftSkipCount = (A.stSoftSkipCount | 0) + 1;
+          var stSkipMin = (A.stSoftSkipCount >= 2) ? 18 : 8;
+          A.cool.st_soft_skip = now + stSkipMin * 60000;
+          A.stIdleSince = 0;
+          note('Sát Thủ chưa gọi được sau 75s (có thể đang hồi/lag) -> tạm bỏ qua ' + stSkipMin + 'p rồi quét lại (không khóa cả ngày)');
+        }
+      } else {
         A.stIdleSince = 0;
-        note('Sát Thủ chưa gọi được sau 75s (có thể đang hồi/lag) -> tạm bỏ qua 8p rồi quét lại (không khóa cả ngày)');
+        if (!A.stNoHelperSince) A.stNoHelperSince = now;
+        else if (now - A.stNoHelperSince > 95000) {
+          A.stSoftSkipCount = (A.stSoftSkipCount | 0) + 1;
+          var stNoHelperSkipMin = (A.stSoftSkipCount >= 2) ? 18 : 8;
+          A.cool.st_soft_skip = now + stNoHelperSkipMin * 60000;
+          A.stNoHelperSince = 0;
+          note('Sát Thủ chưa bật Trợ thủ hoặc đang hồi sau 95s -> tạm bỏ qua ' + stNoHelperSkipMin + 'p để chuyển tiếp hoạt động');
+        }
       }
     } else {
       A.stIdleSince = 0;
+      A.stNoHelperSince = 0;
     }
     var stSoftSkipped = !!(A.cool.st_soft_skip && now < A.cool.st_soft_skip);
     var stCon = A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong() && !stSoftSkipped;
-    var pldSkipped = !!(A.cool.pld_skip && now < A.cool.pld_skip);
-    var pldRawCon = !!(onBoatNow || (I.pldCon > 0));
-    if (mode === 'quest' && !dtCon && !stCon && pldRawCon && !pldSkipped && !onBoatNow && !I.sat && !I.dg && !I.dead) {
+    var pldOpenApi = (typeof I.pldOpen === 'boolean') ? I.pldOpen : true;
+    var pldRawCon = !!(onBoatNow || ((I.pldCon > 0) && pldOpenApi));
+    if (I.pldCon > 0 && !pldOpenApi && !onBoatNow) {
+      A.cool.pld_skip = Math.max(A.cool.pld_skip || 0, now + 30 * 60000);
+      A.pldIdleSince = 0;
+    } else if (mode === 'quest' && !dtCon && !stCon && pldRawCon && !(A.cool.pld_skip && now < A.cool.pld_skip) && !onBoatNow && !I.sat && !I.dg && !I.dead) {
       if (!A.pldIdleSince) A.pldIdleSince = now;
-      else if (now - A.pldIdleSince > 45000) {
-        A.cool.pld_skip = now + 10 * 60000;
+      else if (now - A.pldIdleSince > 18000) {
+        A.cool.pld_skip = now + 30 * 60000;
         A.pldIdleSince = 0;
-        note('Phong Lang Do chua mo chuyen thuyen -> tam bo qua 10p de chuyen tiep hoat dong');
+        note('Phong Lang Do chua mo chuyen thuyen -> tam bo qua 30p de chuyen tiep hoat dong');
       }
     } else {
       A.pldIdleSince = 0;
     }
+    var pldSkipped = !!(A.cool.pld_skip && now < A.cool.pld_skip);
     var pldCon = !pldSkipped && pldRawCon;
     var pbSoftSkipped = !!(A.cool.pb_soft_skip && now < A.cool.pb_soft_skip);
     var pbCon = A.cfg.pb && !pbXong() && !pbOver3h && !pbSoftSkipped;
@@ -7738,19 +7805,42 @@ class GameAutoPilot(
             note('[TBK] Chua vao duoc (lan ' + A.tbkFailCount + '/3' + (entRes && entRes.summary ? (', ' + entRes.summary) : '') + '), se thu lai');
           }
         }
-      }    } else if (want === 'tower') {
+      }
+    } else if (want === 'tower') {
       if (I.dead || I.sat || I.dg) return;
       if (!justSaved && isUserControlling(3500)) return;
       var domModeTower = readDomModeFallback();
-      if (inTowerRightNow || domModeTower === 'tower') {
+      if (inTowerRightNow) {
+        A.towerStuckDomSince = 0;
+        var towerSig = 'tower:' + towerModeLabel;
+        if (!forceOnlyTower && afterTowerActive && A._lastAfterDailyLogSig !== towerSig) {
+          A._lastAfterDailyLogSig = towerSig;
+          note('Xong hoat dong -> Leo Thap (' + towerModeLabel + ')');
+        }
         ensureGameAutoOn(false);
         logTowerCombatProfileOnce();
       } else {
         if (!justSaved && (!ranh() || !ready('mode_tower', 4500))) return;
         A.cool.mode_tower = Date.now() + 4500;
-        if (await switchMode('tower')) {
-          note((forceOnlyTower ? 'Chi Leo Thap: ' : 'Xong hoat dong -> ') + 'Chuyen Leo Thap (' + towerModeLabel + ')');
-          logTowerCombatProfileOnce();
+        if (domModeTower === 'tower') {
+          if (!A.towerStuckDomSince) A.towerStuckDomSince = now;
+          if (now - A.towerStuckDomSince >= 8000 && ready('tower_reenter', 15000)) {
+            A.towerStuckDomSince = now;
+            await switchMode('farm');
+            await sleep(320);
+            if (await switchMode('tower')) {
+              A._lastAfterDailyLogSig = 'tower:' + towerModeLabel;
+              note((forceOnlyTower ? 'Chi Leo Thap: ' : 'Xong hoat dong -> ') + 'Vao lai Leo Thap (' + towerModeLabel + ')');
+              logTowerCombatProfileOnce();
+            }
+          }
+        } else {
+          A.towerStuckDomSince = 0;
+          if (await switchMode('tower')) {
+            A._lastAfterDailyLogSig = 'tower:' + towerModeLabel;
+            note((forceOnlyTower ? 'Chi Leo Thap: ' : 'Xong hoat dong -> ') + 'Chuyen Leo Thap (' + towerModeLabel + ')');
+            logTowerCombatProfileOnce();
+          }
         }
       }
     } else if (want && (mode !== want || (domMode && domMode !== want))) {
@@ -7765,12 +7855,14 @@ class GameAutoPilot(
         A.cool['mode_' + want] = Date.now() + 3500;
         if (want === 'dg' && !A.pbStartedAt) A.pbStartedAt = now;
         if (want === 'farm' && afterFarmActive) {
-          note('Chuyen Che do: Luyen Cong (xong Da Tau, Pho Ban, Thien Bao Kho)');
+          A._lastAfterDailyLogSig = 'farm:' + (A.cfg.farmMap || '');
+          note('Chuyen Che do: Luyen Cong (xong hoat dong ngay)');
           if (A.cfg.farmMap) {
             await sleep(420);
             await selectTrainingMap(I, A.cfg.farmMap);
           }
         } else {
+          A._lastAfterDailyLogSig = '';
           note(want === 'dg'
             ? 'Chuyen Pho Ban (con luot)'
             : ('Chuyen Nhiem Vu (' + (dtCon ? ('Da Tau ' + dtToday + '/' + dtMax) : (stCon ? 'Sat Thu' : 'Phong Lang Do')) + ')'));
@@ -7778,12 +7870,21 @@ class GameAutoPilot(
       }
     } else if (want && mode === want) {
       ensureGameAutoOn(false);
-      if (afterFarmActive && mode === 'farm' && A.cfg.farmMap && !I.dg && !I.tower && !I.sat && !I.dead) {
-        if (!isAlreadyOnTrainingMap(I, A.cfg.farmMap)) {
-          await selectTrainingMap(I, A.cfg.farmMap);
+      if (afterFarmActive && mode === 'farm') {
+        var farmSig = 'farm:' + (A.cfg.farmMap || '');
+        if (A._lastAfterDailyLogSig !== farmSig) {
+          A._lastAfterDailyLogSig = farmSig;
+          note('Xong hoat dong -> duy tri Luyen Cong' + (A.cfg.farmMap ? (' (' + A.cfg.farmMap + ')') : ''));
         }
+        if (A.cfg.farmMap && !I.dg && !I.tower && !I.sat && !I.dead && !isInTowerNow() && !isInTbkNow()) {
+          if (!isAlreadyOnTrainingMap(I, A.cfg.farmMap)) {
+            await selectTrainingMap(I, A.cfg.farmMap);
+          }
+        }
+      } else {
+        A._lastAfterDailyLogSig = '';
       }
-    } else if (!want && prev && MODE_VI[prev] && mode !== prev && (mode === 'quest' || mode === 'dg')) {
+    } else if (!want && prev && MODE_VI[prev] && mode !== prev && (mode === 'quest' || mode === 'dg' || mode === 'tbk')) {
       if (I.dg || I.sat || !ranh() || !ready('mode_restore', 8000)) return;
       if (await switchMode(prev)) {
         prevSet(null);
@@ -7808,14 +7909,20 @@ class GameAutoPilot(
         var lbDoneNow = dayGet('lb') >= lbCap || ((I.lbMax | 0) > 0 && (I.lbMua | 0) >= (I.lbMax | 0));
         if (lbDoneNow) dayAdd('lbDone', 1);
       }
-      var pbConApi = (typeof I.pbCon === 'number' && I.pbCon > 0) || (typeof I.dgCon === 'number' && I.dgCon > 0) || (typeof I.dgLeft === 'number' && I.dgLeft > 0) || (I.pb && typeof I.pb.con === 'number' && I.pb.con > 0);
-      if (pbConApi && pbXong()) { try { var whoPb = dayWho(); localStorage.removeItem('vlm_auto_' + (whoPb ? whoPb + '_' : '') + 'pbx'); localStorage.removeItem('vlm_auto_pbx'); } catch (ePbR) {} }
+      var pbApiSync = getPbApiRem(I);
+      var pbConApi = pbApiSync.hasPos;
+      var pbAllowResetPbx = !(A.pbxDomVerifiedToday === vnDay() && pbApiSync.maxPos <= (A.pbxApiBaseline | 0));
+      if (pbConApi && pbXong() && pbAllowResetPbx) {
+        try {
+          A.pbxDomVerifiedToday = '';
+          A.pbxApiBaseline = 0;
+          var whoPb = dayWho();
+          localStorage.removeItem('vlm_auto_' + (whoPb ? whoPb + '_' : '') + 'pbx');
+          localStorage.removeItem('vlm_auto_pbx');
+        } catch (ePbR) {}
+      }
       if (A.cfg.pb && !pbXong()) {
-        var pbHetNow = (typeof I.pbCon === 'number' && I.pbCon <= 0) ||
-          (typeof I.dgCon === 'number' && I.dgCon <= 0) ||
-          (typeof I.dgLeft === 'number' && I.dgLeft <= 0) ||
-          (I.pb && typeof I.pb.con === 'number' && I.pb.con <= 0);
-        if (pbHetNow) dayAdd('pbx', 1);
+        if (pbApiSync.hasZero) dayAdd('pbx', 1);
       }
       var stConApi = !I._fallback && !I.stDu && !I.satDu &&
         !!(I.sat || (typeof I.stCon === 'number' && I.stCon > 0) || (typeof I.satCon === 'number' && I.satCon > 0));
@@ -7880,18 +7987,28 @@ class GameAutoPilot(
       else if (I && I.ok && I.dt) done.push('DaTau');
     }
     if (A.cfg.st && lv >= 20) {
+      var nowRep = Date.now();
       var stDoneRep = stXong() || !!(I && (I.stDu || I.satDu || (typeof I.stCon === 'number' && I.stCon <= 0) || (typeof I.satCon === 'number' && I.satCon <= 0)));
       if (stDoneRep) done.push('SatThu');
-      else if (I && (I.lb | 0) > 0) acts.push('SatThu(' + (I.lb | 0) + ')');
+      else if (I && (I.lb | 0) > 0) {
+        acts.push((A.cool.st_soft_skip && nowRep < A.cool.st_soft_skip) ? 'SatThu(cho)' : ('SatThu(' + (I.lb | 0) + ')'));
+      }
+    }
+    if (I && (I.pldCon > 0)) {
+      var nowPldRep = Date.now();
+      var pldOpenRep = (typeof I.pldOpen === 'boolean') ? I.pldOpen : true;
+      if (!pldOpenRep || (A.cool.pld_skip && nowPldRep < A.cool.pld_skip)) done.push('PLD(cho)');
+      else acts.push('PhongLangDo');
     }
     if (A.cfg.pb) {
+      var nowPbRep = Date.now();
       if (pbXong()) done.push('PhoBan');
-      else acts.push('PhoBan');
+      else acts.push((A.cool.pb_soft_skip && nowPbRep < A.cool.pb_soft_skip) ? 'PhoBan(cho)' : 'PhoBan');
     }
     if (A.cfg.tbk && !A.cfg.thapNeDon) {
       var tbkTag = (A.tbkStatus && A.tbkStatus.maxMin > 0) ? ('TBK(' + A.tbkStatus.usedMin + '/' + A.tbkStatus.maxMin + 'p)') : 'TBK';
       if (tbkXong()) done.push(tbkTag);
-      else acts.push(tbkTag);
+      else acts.push((A.cool.tbk_skip_err && Date.now() < A.cool.tbk_skip_err) ? (tbkTag + '(cho)') : tbkTag);
     }
 
     var sig = todo.join(',') + '|' + acts.join(',') + '|' + done.join(',');
@@ -8090,17 +8207,20 @@ class GameAutoPilot(
       try {
         var Iafter = (await info()) || I0;
         syncDailyDoneFlags(Iafter);
+        var nowAfter = Date.now();
         var dtA = Iafter.dt || {};
         var lvA = (Iafter.lvl | 0) > 0 ? (Iafter.lvl | 0) : 100;
         var dtRemZeroA = (typeof dtA.con === 'number' && dtA.con <= 0);
-        var dtSkipA = !!(A.cool.dt_stall_skip && Date.now() < A.cool.dt_stall_skip);
+        var dtSkipA = !!(A.cool.dt_stall_skip && nowAfter < A.cool.dt_stall_skip) || !!(A.dtLastProgressAt > 0 && (nowAfter - A.dtLastProgressAt > 30 * 60000));
         var dtDoneA = dtSkipA || dtRemZeroA || !(A.cfg.dt && lvA >= 20 && !dtA.du && !Iafter._fallback && ((dtA.today | 0) < ((dtA.max | 0) > 0 ? (dtA.max | 0) : 200) || ((Iafter.ldt | 0) > 0 && (dtA.con | 0) > 0)));
-        var stDoneA = stXong() || !(A.cfg.st && lvA >= 20 && (Iafter.lb | 0) > 0);
-        var pbDoneA = !(A.cfg.pb && !pbXong());
-        var tbkDoneA = !(A.cfg.tbk && !tbkXong() && !(A.cool.tbk_skip_err && Date.now() < A.cool.tbk_skip_err));
+        var stDoneA = stXong() || !!(A.cool.st_soft_skip && nowAfter < A.cool.st_soft_skip) || !!(Iafter.stDu || Iafter.satDu || (typeof Iafter.stCon === 'number' && Iafter.stCon <= 0) || (typeof Iafter.satCon === 'number' && Iafter.satCon <= 0)) || !(A.cfg.st && lvA >= 20 && (Iafter.lb | 0) > 0);
+        var pbDoneA = pbXong() || !!(A.cool.pb_soft_skip && nowAfter < A.cool.pb_soft_skip) || getPbApiRem(Iafter).hasZero || !A.cfg.pb;
+        var pldOpenA = (typeof Iafter.pldOpen === 'boolean') ? Iafter.pldOpen : true;
+        var pldDoneA = !((Iafter.pldCon > 0) && pldOpenA && !(A.cool.pld_skip && nowAfter < A.cool.pld_skip));
+        var tbkDoneA = !(A.cfg.tbk && !tbkXong() && !(A.cool.tbk_skip_err && nowAfter < A.cool.tbk_skip_err));
         var curM = readDomModeFallback() || Iafter.mode || 'farm';
-        if (!A.cfg.thapNeDon && !Iafter._fallback && A.cfg.afterDailyEnabled && A.cfg.afterDailyFarm && !A.cfg.thap &&
-            A.cfg.farmMap && dtDoneA && stDoneA && pbDoneA && tbkDoneA &&
+        if (!A.cfg.thapNeDon && !Iafter._fallback && A.cfg.afterDailyEnabled && !A.cfg.thap && (A.cfg.afterDailyFarm || A.cfg.farmMap) &&
+            A.cfg.farmMap && dtDoneA && stDoneA && pbDoneA && pldDoneA && tbkDoneA &&
             curM === 'farm' && !Iafter.dg && !Iafter.tower && !Iafter.sat && !Iafter.dead && !isInTowerNow() && !isInTbkNow() &&
             !isAlreadyOnTrainingMap(Iafter, A.cfg.farmMap)) {
           await selectTrainingMap(Iafter, A.cfg.farmMap);
@@ -9006,7 +9126,10 @@ class GameAutoPilot(
         var stg = document.getElementById('stageLbl');
         var stTxt = stg ? noAccent(stg.textContent || '') : '';
         if (stTxt.indexOf('chua di') >= 0) return false;
-        if (!stg || !stTxt || stTxt.indexOf('tang') >= 0 || stTxt.indexOf('thap') >= 0 || !(A.info && A.info.dg)) {
+        var apiSaysNotTower = !!(A.info && !A.info._fallback && A.info.tower === false);
+        var stSaysNotTower = !!(A.st && Date.now() - A.stT < 15000 && A.st.noi && noAccent(String(A.st.noi)).toLowerCase().indexOf('thap') < 0);
+        if (stTxt.indexOf('tang') >= 0 || stTxt.indexOf('thap') >= 0) return true;
+        if (!apiSaysNotTower && !stSaysNotTower && !(A.info && A.info.dg)) {
           return true;
         }
       }
