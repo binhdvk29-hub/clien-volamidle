@@ -168,7 +168,9 @@ class GameTabManager(
     private val isTabActive = BooleanArray(TabLimits.SLOT_COUNT) { false }
 
     val isLowRam: Boolean = isLowRamDevice()
-    val isConstrainedMemory: Boolean = isConstrainedMemoryDevice()
+    private val hasLowTotalRam: Boolean = hasLowTotalRamDevice()
+    val isConstrainedMemory: Boolean
+        get() = isLowRam || hasLowTotalRam || DeviceProfiler.isVirtualEnvironment
     val maxTabCount: Int = if (isLowRam) TabLimits.RECOMMENDED_MAX else TabLimits.HARD_MAX
 
     @Volatile
@@ -333,18 +335,14 @@ class GameTabManager(
         false
     }
 
-    private fun isConstrainedMemoryDevice(): Boolean = try {
-        if (isLowRam || DeviceProfiler.isVirtualEnvironment) {
-            true
+    private fun hasLowTotalRamDevice(): Boolean = try {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        if (am != null) {
+            val mi = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(mi)
+            mi.totalMem in 1L..CONSTRAINED_RAM_BYTES
         } else {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            if (am != null) {
-                val mi = ActivityManager.MemoryInfo()
-                am.getMemoryInfo(mi)
-                mi.totalMem in 1L..CONSTRAINED_RAM_BYTES
-            } else {
-                false
-            }
+            false
         }
     } catch (_: Exception) {
         false
@@ -378,6 +376,7 @@ class GameTabManager(
     }
 
     init {
+        DeviceProfiler.setSelectedMode(prefs.getDeviceOptModeOrNull())
         mainHandler.post {
             for (i in 0 until tabCount) {
                 getOrCreateWebView(i)
@@ -541,8 +540,9 @@ class GameTabManager(
                 val hiddenOrBg = isAppInBackgroundFlag || !visibleTabsInLayout.contains(tabIndex)
                 val isMultiUnselected = visibleTabsInLayout.size > 1 && visibleTabsInLayout.contains(tabIndex) && tabIndex != selectedTabIndexState
                 (view as? KeepAliveWebView)?.keepAliveInBackground = hiddenOrBg
+                val currentSpec = DeviceProfiler.currentSpec()
                 view?.evaluateJavascript(
-                    GameScriptInjector.buildFpsLimiterScript(fps, DeviceProfiler.isEmulator),
+                    GameScriptInjector.buildFpsLimiterScript(fps, DeviceProfiler.isEmulator, currentSpec),
                     null
                 )
                 view?.evaluateJavascript(
@@ -1648,10 +1648,39 @@ class GameTabManager(
     fun applyFps(fps: Int) {
         prefs.setFps(fps)
         mainHandler.post {
-            val script = GameScriptInjector.buildFpsLimiterScript(fps, DeviceProfiler.isEmulator)
+            val spec = DeviceProfiler.currentSpec()
+            val script = GameScriptInjector.buildFpsLimiterScript(fps, DeviceProfiler.isEmulator, spec)
             for (i in 0 until tabCount) {
                 webViews[i]?.evaluateJavascript(script, null)
             }
+        }
+    }
+
+    fun applyDeviceOptimizationMode(
+        mode: DeviceOptimizationMode,
+        adjustRecommendedFps: Boolean = true
+    ) {
+        DeviceProfiler.setSelectedMode(mode)
+        prefs.setDeviceOptMode(mode)
+        val spec = DeviceProfiler.specFor(mode)
+        val targetFps = if (adjustRecommendedFps) {
+            spec.recommendedFpsForTabCount(tabCount).also {
+                prefs.setFps(it)
+                onFpsChanged?.invoke(it)
+            }
+        } else {
+            prefs.getFps()
+        }
+        mainHandler.post {
+            val fpsScript = GameScriptInjector.buildFpsLimiterScript(
+                targetFps,
+                mode == DeviceOptimizationMode.EMULATOR,
+                spec
+            )
+            for (i in 0 until tabCount) {
+                webViews[i]?.evaluateJavascript(fpsScript, null)
+            }
+            startBackgroundLoops()
         }
     }
 
@@ -1674,8 +1703,9 @@ class GameTabManager(
     fun trimMemory(level: Int) {
         mainHandler.post {
             val gcScript = GameScriptInjector.buildDomGarbageCollectionScript()
-            val aggressive = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
-                level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+            val aggressiveTrim = DeviceProfiler.currentSpec().aggressiveCacheTrimOnCriticalMemory
+            val aggressive = level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
+                (aggressiveTrim && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
             for (i in webViews.indices) {
                 val wv = webViews[i] ?: continue
                 try {
@@ -1762,6 +1792,7 @@ class GameTabManager(
     private fun startBackgroundLoops() {
         startLoginStepLoop()
 
+        periodicWatchdogJob?.cancel()
         periodicWatchdogJob = coroutineScope.launch(Dispatchers.Main) {
             var nextTab = 0
             while (true) {
@@ -1793,6 +1824,7 @@ class GameTabManager(
             }
         }
 
+        garbageCollectionJob?.cancel()
         garbageCollectionJob = coroutineScope.launch(Dispatchers.Main) {
             var nextTab = 0
             while (true) {

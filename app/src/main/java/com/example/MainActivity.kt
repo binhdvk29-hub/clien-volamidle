@@ -55,6 +55,7 @@ import com.example.update.UpdateCheckState
 import com.example.ui.components.AccountDialog
 import com.example.ui.components.AutoConfigDialog
 import com.example.ui.components.ControlSheet
+import com.example.ui.components.DeviceProfileDialog
 import com.example.ui.components.GameWebViewContainer
 import com.example.ui.components.OledBlackScreen
 import com.example.ui.components.SidebarView
@@ -213,6 +214,9 @@ fun MainScreen(
     val isHideMapSynced by viewModel.isHideMapSynced.collectAsState()
     val isHideGameSynced by viewModel.isHideGameSynced.collectAsState()
     val isPcMode by viewModel.isPcMode.collectAsState()
+    val deviceOptimizationMode by viewModel.deviceOptimizationMode.collectAsState()
+    val isDevicePickerDialogOpen by viewModel.isDevicePickerDialogOpen.collectAsState()
+    val isDevicePickerMandatory by viewModel.isDevicePickerMandatory.collectAsState()
     val ultraLightTabs by viewModel.ultraLightTabs.collectAsState()
     val isPcModeEffective = isPcMode
     val autoConfigs by viewModel.autoConfigs.collectAsState()
@@ -238,8 +242,9 @@ fun MainScreen(
         viewModel.tabManager.applyPcMode(isPcModeEffective)
     }
 
-    BackHandler(enabled = isSleepWakeSetupDialogOpen || isSleepMode || editingAccount != null || autoDialogTabIndex != null || isControlSheetOpen || (isPortrait && isSidebarVisible)) {
+    BackHandler(enabled = (isDevicePickerDialogOpen && !isDevicePickerMandatory) || isSleepWakeSetupDialogOpen || isSleepMode || editingAccount != null || autoDialogTabIndex != null || isControlSheetOpen || (isPortrait && isSidebarVisible)) {
         when {
+            isDevicePickerDialogOpen && !isDevicePickerMandatory -> viewModel.dismissDevicePickerDialog()
             isSleepWakeSetupDialogOpen -> viewModel.dismissSleepWakeSetupDialog()
             isSleepMode -> viewModel.setSleepMode(false)
             isControlSheetOpen -> viewModel.dismissControlSheet()
@@ -329,6 +334,8 @@ fun MainScreen(
                                 isPcMode = isPcMode,
                                 isLandscape = !isPortrait,
                                 onTogglePcMode = { viewModel.setPcMode(!isPcMode) },
+                                deviceOptimizationMode = deviceOptimizationMode,
+                                onOpenDeviceProfilePicker = { viewModel.openDevicePickerDialog() },
                                 onSyncSellExcess = { viewModel.syncSellExcessItems() },
                                 onExportBackup = { viewModel.exportAccountsBackup() },
                                 onImportBackup = { viewModel.importAccountsBackup() },
@@ -367,6 +374,8 @@ fun MainScreen(
                                 isPcMode = isPcMode,
                                 isLandscape = !isPortrait,
                                 onTogglePcMode = { viewModel.setPcMode(!isPcMode) },
+                                deviceOptimizationMode = deviceOptimizationMode,
+                                onOpenDeviceProfilePicker = { viewModel.openDevicePickerDialog() },
                                 onSyncSellExcess = { viewModel.syncSellExcessItems() },
                                 onExportBackup = { viewModel.exportAccountsBackup() },
                                 onImportBackup = { viewModel.importAccountsBackup() },
@@ -519,6 +528,16 @@ fun MainScreen(
                     onSaveAll = { updated -> viewModel.saveAllAutoConfig(updated) },
                     onResetCounters = { tIdx -> viewModel.resetAutoDailyCounters(tIdx) },
                     onDismiss = { viewModel.dismissAutoConfigDialog() }
+                )
+            }
+
+            if (isDevicePickerDialogOpen) {
+                DeviceProfileDialog(
+                    currentMode = deviceOptimizationMode,
+                    detectedDefault = viewModel.detectedDeviceDefault,
+                    isMandatory = isDevicePickerMandatory,
+                    onConfirm = { mode -> viewModel.selectDeviceOptimizationMode(mode) },
+                    onDismiss = { viewModel.dismissDevicePickerDialog() }
                 )
             }
 

@@ -1,4 +1,4 @@
-﻿package com.example.ui.components
+package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -61,6 +61,8 @@ import com.example.ui.theme.JxJadePrimary
 import com.example.ui.theme.JxMutedText
 import com.example.ui.theme.JxSubText
 import com.example.ui.theme.JxSurfaceGlass
+import com.example.webview.DeviceOptimizationMode
+import com.example.webview.DeviceProfiler
 
 @Composable
 fun SidebarView(
@@ -84,6 +86,8 @@ fun SidebarView(
     isPcMode: Boolean = false,
     isLandscape: Boolean = false,
     onTogglePcMode: () -> Unit = {},
+    deviceOptimizationMode: DeviceOptimizationMode = DeviceProfiler.currentMode(),
+    onOpenDeviceProfilePicker: () -> Unit = {},
     onSyncSellExcess: () -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {}
@@ -284,6 +288,46 @@ fun SidebarView(
             Spacer(modifier = Modifier.height(10.dp))
             HorizontalDivider(color = JxGoldPrimary.copy(alpha = 0.25f), thickness = 1.dp)
             Spacer(modifier = Modifier.height(8.dp))
+
+            JxButton3D(
+                onClick = onOpenDeviceProfilePicker,
+                topColor = Color(0xFF162A24),
+                bottomColor = Color(0xFF0C1714),
+                bevelColor = Color(0xFF050A08),
+                borderHighlight = JxGoldPrimary.copy(alpha = 0.65f),
+                cornerRadius = 7.dp,
+                depth = 2.5.dp,
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .testTag("sidebar_device_profile_button")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "⚙️ Dòng máy: ${deviceOptimizationMode.shortBadge}",
+                        color = JxGoldLight,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "Đổi",
+                        color = JxJadeBright,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
 
             SyncedToggleCheckboxRow(
                 label = "Màn hình đen",

@@ -27,6 +27,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_HIDE_MAP = "pref_hide_map"
         private const val KEY_HIDE_GAME = "pref_hide_game"
         private const val KEY_PC_MODE = "pref_pc_mode"
+        private const val KEY_DEVICE_OPT_MODE = "pref_device_opt_mode"
         private const val KEY_ULTRA_LIGHT_TAB_PREFIX = "pref_ultra_light_tab_"
 
         private const val KEY_DND_OVERRIDE_ACTIVE = "sleep_dnd_override_active"
@@ -311,5 +312,18 @@ class PreferencesManager(context: Context) {
 
     fun setSleepWakePromptShown(shown: Boolean) {
         prefs.edit().putBoolean(KEY_SLEEP_WAKE_PROMPT_SHOWN, shown).apply()
+    }
+
+    fun getDeviceOptModeOrNull(): com.example.webview.DeviceOptimizationMode? =
+        com.example.webview.DeviceOptimizationMode.fromPrefKey(prefs.getString(KEY_DEVICE_OPT_MODE, null))
+
+    fun hasSelectedDeviceOptMode(): Boolean = getDeviceOptModeOrNull() != null
+
+    fun getDeviceOptMode(
+        fallback: com.example.webview.DeviceOptimizationMode = com.example.webview.DeviceProfiler.detectHardwareDefault()
+    ): com.example.webview.DeviceOptimizationMode = getDeviceOptModeOrNull() ?: fallback
+
+    fun setDeviceOptMode(mode: com.example.webview.DeviceOptimizationMode) {
+        prefs.edit().putString(KEY_DEVICE_OPT_MODE, mode.prefKey).commit()
     }
 }

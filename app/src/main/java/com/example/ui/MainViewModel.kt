@@ -16,6 +16,8 @@ import com.example.network.TrafficMonitor
 import com.example.sleep.SleepWakeController
 import com.example.sleep.SleepWakePauseStatus
 import com.example.webview.AutoConfig
+import com.example.webview.DeviceOptimizationMode
+import com.example.webview.DeviceProfiler
 import com.example.update.AppReleaseInfo
 import com.example.update.AppUpdateManager
 import android.widget.Toast
@@ -89,6 +91,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _isPcMode = MutableStateFlow(prefs.getPcMode())
     val isPcMode: StateFlow<Boolean> = _isPcMode.asStateFlow()
+
+    val detectedDeviceDefault: DeviceOptimizationMode = DeviceProfiler.detectHardwareDefault()
+
+    private val _deviceOptimizationMode = MutableStateFlow(
+        prefs.getDeviceOptMode(detectedDeviceDefault).also { DeviceProfiler.setSelectedMode(it) }
+    )
+    val deviceOptimizationMode: StateFlow<DeviceOptimizationMode> = _deviceOptimizationMode.asStateFlow()
+
+    private val _isDevicePickerMandatory = MutableStateFlow(!prefs.hasSelectedDeviceOptMode())
+    val isDevicePickerMandatory: StateFlow<Boolean> = _isDevicePickerMandatory.asStateFlow()
+
+    private val _isDevicePickerDialogOpen = MutableStateFlow(!prefs.hasSelectedDeviceOptMode())
+    val isDevicePickerDialogOpen: StateFlow<Boolean> = _isDevicePickerDialogOpen.asStateFlow()
 
     private val _ultraLightTabs = MutableStateFlow(
         (0 until TabLimits.SLOT_COUNT).map { i -> prefs.getUltraLight(i) }
@@ -290,6 +305,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setPcMode(enabled: Boolean) {
         _isPcMode.value = enabled
         prefs.setPcMode(enabled)
+    }
+
+    fun openDevicePickerDialog() {
+        _isDevicePickerMandatory.value = false
+        _isDevicePickerDialogOpen.value = true
+    }
+
+    fun dismissDevicePickerDialog() {
+        if (!_isDevicePickerMandatory.value) {
+            _isDevicePickerDialogOpen.value = false
+        }
+    }
+
+    fun selectDeviceOptimizationMode(mode: DeviceOptimizationMode) {
+        _deviceOptimizationMode.value = mode
+        _isDevicePickerMandatory.value = false
+        _isDevicePickerDialogOpen.value = false
+        tabManager.applyDeviceOptimizationMode(mode, adjustRecommendedFps = true)
+        runCatching {
+            Toast.makeText(
+                getApplication(),
+                "Đã áp dụng tối ưu cho: ${mode.title}",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 
     fun setTabUltraLight(tabIndex: Int, enabled: Boolean) {

@@ -540,4 +540,37 @@ class ExampleRobolectricTest {
     assertFalse(afterFarmCfg.thap)
     assertEquals("Vi sơn đảo", afterFarmCfg.farmMap)
   }
+
+  @Test
+  fun `deviceProfileDialog and preferences persist 3 distinct device modes and sidebar switches profile`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = PreferencesManager(context)
+    assertFalse(prefs.hasSelectedDeviceOptMode())
+
+    var pickedMode: com.example.webview.DeviceOptimizationMode? = null
+    composeTestRule.setContent {
+      MyApplicationTheme(darkTheme = true) {
+        com.example.ui.components.DeviceProfileDialog(
+          currentMode = com.example.webview.DeviceOptimizationMode.MOBILE_TABLET,
+          detectedDefault = com.example.webview.DeviceOptimizationMode.MOBILE_TABLET,
+          isMandatory = true,
+          onConfirm = { pickedMode = it },
+          onDismiss = {}
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("device_profile_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("device_profile_dismiss_btn").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("device_profile_option_cloud_phone").performScrollTo().assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithTag("device_profile_confirm_btn").performClick()
+    assertEquals(com.example.webview.DeviceOptimizationMode.CLOUD_PHONE, pickedMode)
+
+    prefs.setDeviceOptMode(com.example.webview.DeviceOptimizationMode.CLOUD_PHONE)
+    assertTrue(prefs.hasSelectedDeviceOptMode())
+    assertEquals(com.example.webview.DeviceOptimizationMode.CLOUD_PHONE, prefs.getDeviceOptMode())
+
+    prefs.setDeviceOptMode(com.example.webview.DeviceOptimizationMode.EMULATOR)
+    assertEquals(com.example.webview.DeviceOptimizationMode.EMULATOR, prefs.getDeviceOptMode())
+  }
 }

@@ -1526,12 +1526,17 @@ object GameScriptInjector {
         """.trimIndent()
     }
 
-    fun buildFpsLimiterScript(fps: Int, isEmulator: Boolean = false): String {
+    fun buildFpsLimiterScript(
+        fps: Int,
+        isEmulator: Boolean = false,
+        spec: DeviceOptimizationSpec = DeviceProfiler.currentSpec()
+    ): String {
         val intervalMs = if (fps <= 30) 33 else 16
         return """
         (function() {
             window.__targetFrameIntervalMs = $intervalMs;
             window.__isEmulatorEnv = $isEmulator;
+            window.__deviceOptProfile = '${spec.mode.prefKey}';
             (function() {
                 if (window.__vlmNativeMaskInstalled) return;
                 window.__vlmNativeMaskInstalled = true;
@@ -1607,8 +1612,8 @@ object GameScriptInjector {
                 const isUltraSleeping = !!(window.__vlmUltraLightOn && !window.__vlmUltraLightAwake);
                 const isMultiThrottled = !!(window.__vlmMultiTabUnselected && !window.__isUserTouching);
                 const bgInterval = window.__isSleepMode
-                    ? 135
-                    : (window.__isAppInBackground ? 125 : (isUltraSleeping ? 115 : 95));
+                    ? ${spec.sleepIntervalMs}
+                    : (window.__isAppInBackground ? ${spec.backgroundIntervalMs} : (isUltraSleeping ? ${spec.ultraLightIntervalMs} : ${spec.multiTabUnselectedIntervalMs}));
                 const handleId = nextRafHandleId++;
                 const handle = { timer: null, innerTimer: null, rafId: null, done: false };
                 pendingRafHandles.set(handleId, handle);

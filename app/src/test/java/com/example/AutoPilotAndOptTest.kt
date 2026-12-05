@@ -131,6 +131,59 @@ class AutoPilotAndOptTest {
     }
 
     @Test
+    fun deviceOptimizationProfiles_separateMobileCloudPhoneAndEmulatorSpecsSafely() {
+        try {
+            DeviceProfiler.setSelectedMode(com.example.webview.DeviceOptimizationMode.MOBILE_TABLET)
+            val mobSpec = DeviceProfiler.currentSpec()
+            assertFalse(DeviceProfiler.isEmulator)
+            assertFalse(DeviceProfiler.isCloudPhone)
+            assertFalse(DeviceProfiler.isVirtualEnvironment)
+            assertEquals(3, mobSpec.autoFpsThresholdTabCount)
+            assertEquals(1350L, mobSpec.tabStaggerMs)
+            assertEquals(180L, mobSpec.autoPilotStaggerMs)
+            assertEquals(22_000L, mobSpec.autoPilotTickMs)
+            assertTrue(mobSpec.allowBatterySleepHints)
+            assertEquals(60, mobSpec.recommendedFpsForTabCount(2))
+            assertEquals(30, mobSpec.recommendedFpsForTabCount(3))
+
+            DeviceProfiler.setSelectedMode(com.example.webview.DeviceOptimizationMode.CLOUD_PHONE)
+            val cloudSpec = DeviceProfiler.currentSpec()
+            assertFalse(DeviceProfiler.isEmulator)
+            assertTrue(DeviceProfiler.isCloudPhone)
+            assertTrue(DeviceProfiler.isVirtualEnvironment)
+            assertEquals(5, cloudSpec.autoFpsThresholdTabCount)
+            assertEquals(18_000L, cloudSpec.gcTickMs)
+            assertEquals(320L, cloudSpec.autoPilotStaggerMs)
+            assertEquals(26_000L, cloudSpec.autoPilotTickMs)
+            assertFalse(cloudSpec.allowBatterySleepHints)
+            assertEquals(60, cloudSpec.recommendedFpsForTabCount(4))
+            assertEquals(30, cloudSpec.recommendedFpsForTabCount(5))
+
+            DeviceProfiler.setSelectedMode(com.example.webview.DeviceOptimizationMode.EMULATOR)
+            val emuSpec = DeviceProfiler.currentSpec()
+            assertTrue(DeviceProfiler.isEmulator)
+            assertFalse(DeviceProfiler.isCloudPhone)
+            assertTrue(DeviceProfiler.isVirtualEnvironment)
+            assertEquals(2, emuSpec.autoFpsThresholdTabCount)
+            assertEquals(1800L, emuSpec.tabStaggerMs)
+            assertEquals(350L, emuSpec.autoPilotStaggerMs)
+            assertEquals(28_000L, emuSpec.autoPilotTickMs)
+            assertFalse(emuSpec.allowBatterySleepHints)
+            assertEquals(30, emuSpec.recommendedFpsForTabCount(1))
+            assertEquals(30, emuSpec.recommendedFpsForTabCount(2))
+
+            val cloudScript = GameScriptInjector.buildFpsLimiterScript(60, isEmulator = false, spec = cloudSpec)
+            assertTrue(cloudScript.contains("window.__deviceOptProfile = 'cloud_phone'"))
+            assertTrue(cloudScript.contains("Math.min(elapsed, 155)"))
+            val emuProfileScript = GameScriptInjector.buildFpsLimiterScript(30, isEmulator = true, spec = emuSpec)
+            assertTrue(emuProfileScript.contains("window.__deviceOptProfile = 'emulator'"))
+            assertTrue(emuProfileScript.contains("Math.min(elapsed, 155)"))
+        } finally {
+            DeviceProfiler.setSelectedMode(null)
+        }
+    }
+
+    @Test
     fun blackScreenScript_targetsTuyChonPathAndPreservesInvariants() {
         val script = GameScriptInjector.buildSyncBlackScreenScript(true)
         assertTrue(script.contains("findTuyChonTab"))
@@ -221,7 +274,7 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("switchMode"))
         assertTrue(script.contains("prevKey"))
         assertTrue(script.contains("var VER = '" + GameAutoPilot.SCRIPT_VER + "';"))
-        assertEquals("vlmauto-104", GameAutoPilot.SCRIPT_VER)
+        assertEquals("vlmauto-105", GameAutoPilot.SCRIPT_VER)
         assertTrue(script.contains("'ctrlBtn'"))
         assertTrue(script.contains("tu dieu khien"))
         assertTrue(script.contains("[data-u=\"quest\"]"))
@@ -462,7 +515,7 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("if (A.cool.pld_skip && nowSweep7 >= A.cool.pld_skip) delete A.cool.pld_skip;"))
         assertTrue(script.contains("A.dtLastProgressAt > 0 && (Date.now() - A.dtLastProgressAt > 30 * 60000)"))
         assertTrue(script.contains("A.stNoHelperSince"))
-        assertTrue(script.contains("now - A.pldIdleSince > 18000"))
+        assertTrue(script.contains("now - A.pldIdleSince > devTiming.pldIdleMs"))
         assertTrue(script.contains("now + 30 * 60000"))
         assertTrue(script.contains("A.pbxDomVerifiedToday"))
         assertTrue(script.contains("getPbApiRem"))
@@ -473,5 +526,31 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("pldDoneA"))
         assertTrue(script.contains("(mode === 'quest' || mode === 'dg' || mode === 'tbk')"))
         assertTrue(script.contains("acts.push('PhongLangDo')"))
+    }
+
+    @Test
+    fun dungeonDetection_ignoresWeeklyBossUsesDataDgAndDeviceProfileTimings() {
+        val cfgJson = """{"on":true,"dt":true,"st":true,"pb":true,"tbk":true,"afterDailyEnabled":true,"afterDailyFarm":false,"thap":true}"""
+        val pilot = GameAutoPilot(
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            tabCount = { 1 },
+            initialConfigJsonForTab = { null },
+            webViewAt = { null },
+            isTabActive = { false },
+            isSystemRunning = { true }
+        )
+        val script = pilot.buildAutoScript(0, cfgJson, 0L, immediate = true)
+        assertTrue(script.contains("function analyzeDungeonPanelDom(root, isShownFn)"))
+        assertTrue(script.contains("root.querySelectorAll('button[data-dg], [data-dg]')"))
+        assertTrue(script.contains("b.id === 'wbGo' || b.id === 'wbClaim'"))
+        assertTrue(script.contains("bt === 'khieu chien' || bt === 'nhan ruong tuan'"))
+        assertTrue(script.contains("function detectDungeonExhaustedInLiveUi()"))
+        assertTrue(script.contains("het luot pho ban"))
+        assertTrue(script.contains("function getDeviceProfileTiming()"))
+        assertTrue(script.contains("pbModalPollMs: 2800"))
+        assertTrue(script.contains("pbFirstProbeMs: 15000"))
+        assertTrue(script.contains("pbSecondProbeMs: 34000"))
+        assertTrue(script.contains("pbFirstProbeMs: 12000"))
+        assertTrue(script.contains("hetCount + zeroCount >= 2"))
     }
 }
