@@ -274,7 +274,7 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("switchMode"))
         assertTrue(script.contains("prevKey"))
         assertTrue(script.contains("var VER = '" + GameAutoPilot.SCRIPT_VER + "';"))
-        assertEquals("vlmauto-105", GameAutoPilot.SCRIPT_VER)
+        assertEquals("vlmauto-106", GameAutoPilot.SCRIPT_VER)
         assertTrue(script.contains("'ctrlBtn'"))
         assertTrue(script.contains("tu dieu khien"))
         assertTrue(script.contains("[data-u=\"quest\"]"))
@@ -552,5 +552,37 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("pbSecondProbeMs: 34000"))
         assertTrue(script.contains("pbFirstProbeMs: 12000"))
         assertTrue(script.contains("hetCount + zeroCount >= 2"))
+    }
+
+    @Test
+    fun daTauLdtAndCloudPhoneModalResilience_includeDomFallbackAndScaledWaits() {
+        val cfgJson = """{"on":true,"dt":true,"ldtMua":true,"k2k":20,"pb":true,"st":true,"theGiaoDich":true,"knbMua":100}"""
+        val prevMode = com.example.webview.DeviceProfiler.currentMode()
+        try {
+            com.example.webview.DeviceProfiler.setSelectedMode(com.example.webview.DeviceOptimizationMode.CLOUD_PHONE)
+            val pilot = GameAutoPilot(
+                scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+                tabCount = { 1 },
+                initialConfigJsonForTab = { null },
+                webViewAt = { null },
+                isTabActive = { false },
+                isSystemRunning = { true }
+            )
+            val script = pilot.buildAutoScript(0, cfgJson, 0L, immediate = true)
+            assertTrue(script.contains("window.__deviceOptProfile = 'cloud_phone'"))
+            assertTrue(script.contains("function getCloudSafeDomTiming()"))
+            assertTrue(script.contains("modalOpenWaitMs: 3800"))
+            assertTrue(script.contains("apiActionMs: 6000"))
+            assertTrue(script.contains("async function ensureHiddenModalReady(maxWaitMs)"))
+            assertTrue(script.contains("if (A.cfg.thapNeDon || !I || I._fallback) return;"))
+            assertTrue(script.contains("else if (dayGet('ldtMuaDone') > 0) {\n        dayClear('ldtMuaDone');"))
+            assertTrue(script.contains("async function buyLdtFromHiddenKtcDom(maxQty)"))
+            assertTrue(script.contains("root.querySelector('[data-ktc=\"ldt\"]')"))
+            assertTrue(script.contains("var buyN = Math.min(needNow, afford);"))
+            assertTrue(script.contains("var roundBought = Math.max(apiAdded, infoAdded);"))
+            assertTrue(script.contains("if (!I._fallback && (I.ldtMax | 0) > 0)"))
+        } finally {
+            com.example.webview.DeviceProfiler.setSelectedMode(prevMode)
+        }
     }
 }

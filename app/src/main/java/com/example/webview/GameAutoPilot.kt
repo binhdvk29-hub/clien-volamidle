@@ -461,7 +461,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 24L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-105"
+        const val SCRIPT_VER = "vlmauto-106"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -931,6 +931,7 @@ class GameAutoPilot(
             .replace("__TOUCH__", touchMs.toString())
             .replace("__IMMEDIATE__", if (immediate) "true" else "false")
             .replace("__VER__", SCRIPT_VER)
+            .replace("__DEVICE_OPT__", DeviceProfiler.currentMode().prefKey)
     }
 
     private val BOOTSTRAP_JS: String = """
@@ -943,6 +944,7 @@ class GameAutoPilot(
   var IMM0 = __IMMEDIATE__;
 
   try {
+    if (!window.__deviceOptProfile) window.__deviceOptProfile = '__DEVICE_OPT__';
     if (window.__vlmAuto && window.__vlmAuto.ver === VER) {
       window.__vlmAuto.setCfg(CFG0, TOUCH0, IMM0);
       if (IMM0 && window.__vlmAuto.tick) window.__vlmAuto.tick();
@@ -1942,6 +1944,54 @@ class GameAutoPilot(
     return true;
   };
 
+  function getCloudSafeDomTiming() {
+    var base = getDeviceProfileTiming();
+    if (base.mode === 'cloud_phone') {
+      return Object.assign({}, base, {
+        apiActionMs: 6000,
+        modalOpenWaitMs: 3800,
+        modalLockWaitMs: 6500,
+        subTabWaitMs: 2600,
+        postBuyWaitMs: 6500,
+        popupWaitMs: 1100,
+        bagReadyWaitMs: 2600,
+        domClickStepMs: 260
+      });
+    }
+    if (base.mode === 'emulator') {
+      return Object.assign({}, base, {
+        apiActionMs: 5200,
+        modalOpenWaitMs: 3200,
+        modalLockWaitMs: 5500,
+        subTabWaitMs: 2200,
+        postBuyWaitMs: 5500,
+        popupWaitMs: 900,
+        bagReadyWaitMs: 2200,
+        domClickStepMs: 220
+      });
+    }
+    return Object.assign({}, base, {
+      apiActionMs: 3500,
+      modalOpenWaitMs: 2200,
+      modalLockWaitMs: 4000,
+      subTabWaitMs: 1600,
+      postBuyWaitMs: 4800,
+      popupWaitMs: 520,
+      bagReadyWaitMs: 1600,
+      domClickStepMs: 140
+    });
+  }
+
+  async function ensureHiddenModalReady(maxWaitMs) {
+    if (!A.cfg.on) return false;
+    if (Date.now() - A.userAt <= 2500) return false;
+    if (isAuthOrProtectedModalOpen()) return false;
+    if (isModalLocked()) {
+      await waitModalLockFree(maxWaitMs || getCloudSafeDomTiming().modalLockWaitMs);
+    }
+    return canRunHiddenConsumable();
+  }
+
   function getUiScaleMetrics() {
     var vw = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 360;
     var vh = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 640;
@@ -2473,8 +2523,8 @@ class GameAutoPilot(
   }
 
   async function khan(I) {
-    if (!A.cfg.khan) return;
-    if (I && I.khan) { dayAdd('khanDone', 1); return; }
+    if (!A.cfg.khan || !I || I._fallback) return;
+    if (I.khan) { dayAdd('khanDone', 1); return; }
     if (dayGet('khanDone') > 0) return;
     if (I.dg || I.tower || I.sat || I.dead || !ranh() || !ready('khan', 90000)) return;
     var r = await api('khan', {}, 60000);
@@ -3000,7 +3050,8 @@ class GameAutoPilot(
       }
 
       var retriedRealClick = false;
-      var waitEnd = Date.now() + 1700;
+      var bagWaitMs = getCloudSafeDomTiming().modalOpenWaitMs;
+      var waitEnd = Date.now() + bagWaitMs;
       while (Date.now() < waitEnd) {
         if (md && !md.classList.contains('hidden')) {
           await sleep(150);
@@ -3012,11 +3063,11 @@ class GameAutoPilot(
           try { stealthObj().hideNode(foundVis.root); } catch (eShV) {}
           return { root: foundVis.root, md: md, mode: foundVis.mode, prevTabBtn: prevTabBtn, moreBtn: openedMoreBtn, bagBtn: bagBtn, hiddenInline: null };
         }
-        if (!retriedRealClick && Date.now() > waitEnd - 1150) {
+        if (!retriedRealClick && Date.now() > waitEnd - Math.round(bagWaitMs * 0.65)) {
           retriedRealClick = true;
           try { dispatchRealUiClick(bagBtn); } catch (eClick3) {}
         }
-        if (Date.now() > waitEnd - 850) {
+        if (Date.now() > waitEnd - Math.round(bagWaitMs * 0.45)) {
           var fbRoot = findFallbackBagRoot();
           if (fbRoot) {
             var savedStyle = { opacity: fbRoot.style.opacity, pointerEvents: fbRoot.style.pointerEvents };
@@ -3163,7 +3214,7 @@ class GameAutoPilot(
         await closeModalCleanly(document.getElementById('modal'));
       }
     } catch (eCl) {}
-    var wEnd = Date.now() + 360;
+    var wEnd = Date.now() + getCloudSafeDomTiming().popupWaitMs;
     while (Date.now() < wEnd) {
       if (!popupEl.isConnected || !isVis(popupEl) || (popupEl.classList && popupEl.classList.contains('hidden'))) break;
       await sleep(45);
@@ -3195,7 +3246,7 @@ class GameAutoPilot(
   }
 
   async function scanAndUseOneFromHiddenBagDom(kind) {
-    if (!canRunHiddenConsumable()) return { scanned: false, used: false, reason: 'busy_or_modal' };
+    if (!await ensureHiddenModalReady()) return { scanned: false, used: false, reason: 'busy_or_modal' };
 
     lockModal(22000);
     stealthObj().enter();
@@ -3204,7 +3255,7 @@ class GameAutoPilot(
       ctx = await openHiddenBagModal();
       if (!ctx || !ctx.root) return { scanned: false, used: false, reason: 'cannot_open_bag' + (A._bagDiag ? ':' + A._bagDiag : '') };
 
-      var readyEnd = Date.now() + 1400;
+      var readyEnd = Date.now() + getCloudSafeDomTiming().bagReadyWaitMs;
       var bagRendered = false;
       while (Date.now() < readyEnd) {
         if (isBagSlotOrContentRendered(ctx.root)) {
@@ -3863,7 +3914,7 @@ class GameAutoPilot(
       A.cool.buff_scan_15m = Date.now() + computeNextBuffCheckDelayMs(hud);
       return;
     }
-    if (!canRunHiddenConsumable()) return;
+    if (!await ensureHiddenModalReady()) return;
     // Đánh dấu hết hạn nếu còn <= 15s để dùng bù ngay lập tức
     var hudForUse = {
       ttl: !ttlExpiring && hud.ttl,
@@ -3914,16 +3965,20 @@ class GameAutoPilot(
   }
 
   function need(I) {
-    var dt = I.dt || {};
+    var dt = (I && I.dt) || {};
     if (dt.du) return 0;
-    return Math.max(0, (dt.con | 0) - (I.ldt | 0));
+    var dtCon = (typeof dt.con === 'number')
+      ? (dt.con | 0)
+      : Math.max(0, ((dt.max | 0) > 0 ? (dt.max | 0) : 200) - (dt.today | 0));
+    return Math.max(0, dtCon - ((I && I.ldt) | 0));
   }
 
   async function k2k(knbk) {
     var con = Math.max(0, (A.cfg.k2k | 0) - dayGet('k2k'));
     if (!con || knbk <= 0) return 0;
     var n = Math.min(con, Math.max(10, knbk));
-    var r = await api('k2k', { n: n });
+    var devT = getCloudSafeDomTiming();
+    var r = await api('k2k', { n: n }, devT.apiActionMs);
     if (r && r.ok && r.n > 0) {
       dayAdd('k2k', r.n);
       note('đổi ' + r.n + ' KNB → KNB khóa');
@@ -3932,41 +3987,195 @@ class GameAutoPilot(
     return 0;
   }
 
+  async function buyLdtFromHiddenKtcDom(maxQty) {
+    var wantClicks = Math.max(1, Math.min(maxQty | 0, 10));
+    var devT = getCloudSafeDomTiming();
+    if (!await ensureHiddenModalReady(devT.modalLockWaitMs)) return 0;
+
+    var readLdtCounterFromModal = function (root) {
+      if (!root) return -1;
+      try {
+        var cardBtn = root.querySelector('[data-ktc="ldt"]');
+        var scopeEl = cardBtn ? (cardBtn.closest ? (cardBtn.closest('.u2card, .kc, .shoprow, .item, tr, li, div') || root) : root) : root;
+        var m = /hom\s*nay\s*(\d+)\s*\/\s*(\d+)/i.exec(noAccent(scopeEl.textContent || ''));
+        if (m) return Number(m[1]);
+      } catch (eRd) {}
+      return -1;
+    };
+
+    var findLdtBuyBtn = function (root) {
+      if (!root) return null;
+      var direct = root.querySelector('[data-ktc="ldt"]');
+      if (direct && isDomUsable(direct)) return direct;
+      var rows = root.querySelectorAll('.u2card, .kc, .shoprow, .qrow, .item, tr, li, div');
+      for (var ri = 0; ri < rows.length; ri++) {
+        var row = rows[ri];
+        if (!isDomUsable(row)) continue;
+        var nested = row.querySelectorAll ? row.querySelectorAll('.u2card, .kc, .shoprow, .qrow, .item').length : 0;
+        if (nested > 0) continue;
+        var rt = noAccent(extractNodeMeta(row) + ' ' + (row.textContent || ''));
+        if (!rt || rt.length > 260 || rt.indexOf('lenh bai da tau') < 0) continue;
+        var btns = row.querySelectorAll('button, [role="button"], a');
+        for (var bi = 0; bi < btns.length; bi++) {
+          if (!isDomUsable(btns[bi])) continue;
+          var bt = noAccent(btns[bi].textContent || '');
+          if (bt === 'mua' || bt.indexOf('mua') === 0) return btns[bi];
+        }
+      }
+      return null;
+    };
+
+    lockModal(24000);
+    stealthObj().enter();
+    var bought = 0;
+    try {
+      var md = await moKtc();
+      if (!md || md.classList.contains('hidden')) {
+        var extraEnd = Date.now() + devT.modalOpenWaitMs;
+        while (Date.now() < extraEnd) {
+          var mdCand = document.getElementById('modal');
+          if (mdCand && !mdCand.classList.contains('hidden')) {
+            md = mdCand;
+            await sleep(160);
+            break;
+          }
+          await sleep(120);
+        }
+      }
+      if (!md || md.classList.contains('hidden')) return 0;
+
+      var btn = findLdtBuyBtn(md);
+      if (!btn) {
+        var utilTab = md.querySelector('[data-kc="0"]');
+        if (utilTab && isDomUsable(utilTab)) {
+          try { utilTab.click(); } catch (eUt) { try { dispatchRealUiClick(utilTab); } catch (eUt2) {} }
+        } else {
+          await moBangKnbKhoa(md);
+        }
+        var subEnd = Date.now() + devT.subTabWaitMs;
+        while (Date.now() < subEnd) {
+          await sleep(120);
+          btn = findLdtBuyBtn(md);
+          if (btn) break;
+        }
+      }
+      if (!btn || btn.disabled) return 0;
+
+      for (var k = 0; k < wantClicks; k++) {
+        if (!A.cfg.on || A.cfg.thapNeDon || !ranh()) break;
+        btn = findLdtBuyBtn(md);
+        if (!btn || btn.disabled) break;
+        var beforeCnt = readLdtCounterFromModal(md);
+        try { btn.click(); } catch (eClick0) {
+          try { dispatchRealUiClick(btn); } catch (eClick1) { break; }
+        }
+        var clickConfirmEnd = Date.now() + 1400;
+        var clickConfirmed = false;
+        while (Date.now() < clickConfirmEnd) {
+          await sleep(devT.domClickStepMs);
+          var afterCnt = readLdtCounterFromModal(md);
+          if (beforeCnt >= 0 && afterCnt > beforeCnt) {
+            clickConfirmed = true;
+            break;
+          }
+          var nextBtn = findLdtBuyBtn(md);
+          if (beforeCnt < 0 && nextBtn !== btn) {
+            clickConfirmed = true;
+            break;
+          }
+          if (nextBtn && nextBtn.disabled) break;
+        }
+        if (clickConfirmed) {
+          bought++;
+        } else {
+          var afterCheck = readLdtCounterFromModal(md);
+          if (beforeCnt >= 0 && afterCheck > beforeCnt) bought++;
+          break;
+        }
+      }
+    } finally {
+      await closeModalCleanly(document.getElementById('modal'));
+      stealthObj().leave();
+      unlockModal();
+    }
+    return bought;
+  }
+
   async function daTau(I) {
-    if (A.cfg.thapNeDon) return;
+    if (A.cfg.thapNeDon || !I || I._fallback) return;
     if ((I.lvl | 0) < 20) return;
-    if ((I.ldtMax | 0) > 0 && (I.ldtMua | 0) >= (I.ldtMax | 0)) {
-      dayAdd('ldtMuaDone', 1);
+    if ((I.ldtMax | 0) > 0) {
+      if ((I.ldtMua | 0) >= (I.ldtMax | 0)) {
+        dayAdd('ldtMuaDone', 1);
+      } else if (dayGet('ldtMuaDone') > 0) {
+        dayClear('ldtMuaDone');
+      }
     }
 
     // 1. Mua Lenh Bai Da Tau bang KNB khoa (Ky Tran Cac) - chot xong khi dat max/ngay
-    if (A.cfg.ldtMua && dayGet('ldtMuaDone') < 1) {
+    var serverHasLdtRem = ((I.ldtMax | 0) > 0 && (I.ldtMua | 0) < (I.ldtMax | 0));
+    var ldtDoneToday = (!serverHasLdtRem && dayGet('ldtMuaDone') >= 1);
+    if (A.cfg.ldtMua && !ldtDoneToday) {
+      var devT = getCloudSafeDomTiming();
       var remKtc0 = Math.max(0, (I.ldtMax | 0) - (I.ldtMua | 0));
       var wantN0 = A.cfg.dt ? Math.min(need(I), remKtc0) : remKtc0;
-      if (wantN0 > 0 && ready('ldt', 35000)) {
+      var gia0 = (I.gia && I.gia.ldt) || 20;
+      var knbk0 = (I.knbk | 0);
+      var k2kRem0 = Math.max(0, (A.cfg.k2k | 0) - dayGet('k2k'));
+      var canAffordNow0 = Math.floor(knbk0 / gia0);
+      var canConvert0 = (k2kRem0 > 0) && ((I.knb | 0) >= 10 || (knbk0 + k2kRem0) >= gia0);
+      if (wantN0 > 0 && (canAffordNow0 > 0 || canConvert0) && ready('ldt', 18000)) {
         var got = 0, doi = false;
         for (var i = 0; i < 3; i++) {
           var remKtc = Math.max(0, (I.ldtMax | 0) - (I.ldtMua | 0));
-          var n = A.cfg.dt ? Math.min(need(I), remKtc) : remKtc;
-          if (n <= 0) break;
-          var r = await api('muaKtc', { k: 'ldt', n: n });
+          var needNow = A.cfg.dt ? Math.min(need(I), remKtc) : remKtc;
+          if (needNow <= 0) break;
+          var gia = (I.gia && I.gia.ldt) || 20;
+          var knbkNow = (I.knbk | 0);
+          var k2kRem = Math.max(0, (A.cfg.k2k | 0) - dayGet('k2k'));
+          var afford = Math.floor(knbkNow / gia);
+          if (afford < needNow && !doi && k2kRem > 0 && (I.knb | 0) >= 10) {
+            doi = true;
+            var shortfall = needNow * gia - knbkNow;
+            var conv = await k2k(shortfall);
+            if (conv > 0) {
+              var I3 = await info();
+              if (I3 && !I3._fallback) I = I3;
+              remKtc = Math.max(0, (I.ldtMax | 0) - (I.ldtMua | 0));
+              needNow = A.cfg.dt ? Math.min(need(I), remKtc) : remKtc;
+              knbkNow = (I.knbk | 0);
+              afford = Math.floor(knbkNow / gia);
+            }
+          }
+          var buyN = Math.min(needNow, afford);
+          if (buyN <= 0) break;
+          var ldtMuaBefore = (I.ldtMua | 0);
+          var r = await api('muaKtc', { k: 'ldt', n: buyN }, devT.apiActionMs);
           var I2 = await info();
-          if (I2) I = I2;
-          if (r && r.ok && r.n > 0) got += r.n;
+          if (I2 && !I2._fallback) I = I2;
+          var apiAdded = (r && r.ok && r.n > 0) ? (r.n | 0) : 0;
+          var infoAdded = (!I._fallback) ? Math.max(0, (I.ldtMua | 0) - ldtMuaBefore) : 0;
+          var roundBought = Math.max(apiAdded, infoAdded);
+          if (roundBought <= 0 && !I._fallback) {
+            var domBefore = (I.ldtMua | 0);
+            var domGot = await buyLdtFromHiddenKtcDom(Math.min(buyN, 10));
+            if (domGot > 0) {
+              var I4 = await info();
+              if (I4 && !I4._fallback) I = I4;
+              var domInfoAdded = (!I._fallback) ? Math.max(0, (I.ldtMua | 0) - domBefore) : 0;
+              roundBought = Math.max(domGot, domInfoAdded);
+            }
+          }
+          if (roundBought > 0) got += roundBought;
           if ((I.ldtMax | 0) > 0 && (I.ldtMua | 0) >= (I.ldtMax | 0)) {
             dayAdd('ldtMuaDone', 1);
             break;
           }
-          if (r && r.ok && r.n >= n) break;
-          if (doi || !(A.cfg.k2k > 0)) break;
-          doi = true;
-          var gia = (I.gia && I.gia.ldt) || 20;
-          var can = (n - (r && r.n ? (r.n | 0) : 0)) * gia - (I.knbk | 0);
-          if (!await k2k(can)) break;
-          var I3 = await info();
-          if (I3) I = I3;
+          if (roundBought <= 0) break;
+          var remAfter = A.cfg.dt ? Math.min(need(I), Math.max(0, (I.ldtMax | 0) - (I.ldtMua | 0))) : Math.max(0, (I.ldtMax | 0) - (I.ldtMua | 0));
+          if (remAfter <= 0 || roundBought >= buyN) break;
         }
-        if (got) note('mua ' + got + ' Lệnh Bài Dã Tẩu (KNB khóa)');
+        if (got > 0) note('mua ' + got + ' Lệnh Bài Dã Tẩu (KNB khóa)');
       }
     }
 
@@ -4641,7 +4850,7 @@ class GameAutoPilot(
     if (!A.cfg.on || !A.cfg.theGiaoDich) return;
     if (dayGet('theGd') >= 1) return;
     if (I && I.dead) return;
-    if (!canRunHiddenConsumable()) return;
+    if (!await ensureHiddenModalReady()) return;
     if (!ready('theGd', 35000)) return;
 
     var knbkBefore = (I && typeof I.knbk === 'number') ? (I.knbk | 0) : null;
@@ -5442,7 +5651,11 @@ class GameAutoPilot(
 
   async function selectTrainingMap(I, targetMapName) {
     var forceNow0 = !!(A.forceMapSwitchUntil && Date.now() < A.forceMapSwitchUntil);
-    if (!forceNow0 && (isUserControlling(4500) || isModalLocked())) return false;
+    if (!forceNow0 && isUserControlling(4500)) return false;
+    if (!forceNow0 && isModalLocked()) {
+      await waitModalLockFree(getCloudSafeDomTiming().modalLockWaitMs);
+      if (isModalLocked()) return false;
+    }
     if (!forceNow0 && A.cool.select_map && Date.now() < A.cool.select_map) return false;
     if (forceNow0 && A.cool.select_map_force && Date.now() < A.cool.select_map_force) return false;
     if (isAlreadyOnTrainingMap(I, targetMapName)) {
@@ -5557,7 +5770,7 @@ class GameAutoPilot(
       if (!popupWasAlreadyOpen) {
         dispatchRealUiClick(pickerBtn);
       }
-      var waitEnd = Date.now() + 2600;
+      var waitEnd = Date.now() + getCloudSafeDomTiming().modalOpenWaitMs;
       while (Date.now() < waitEnd) {
         openedPopup = findOpenMapListContainer();
         if (openedPopup) break;
@@ -5980,7 +6193,7 @@ class GameAutoPilot(
 
   async function probeDungeonInQuestTab() {
     var failOut = { checked: false, exhausted: false, summary: '' };
-    if (!canRunHiddenConsumable()) return failOut;
+    if (!await ensureHiddenModalReady()) return failOut;
 
     var isShown = function (el) { return isDomUsable(el); };
     var findQuestTabBtn = function () { return findGameNavButton('quest'); };
@@ -6037,7 +6250,7 @@ class GameAutoPilot(
         }
         if (!qBtn) return failOut;
         try { qBtn.click(); } catch (eQ0) { try { dispatchRealUiClick(qBtn); } catch (eQ1) {} }
-        var wEnd = Date.now() + 3200;
+        var wEnd = Date.now() + getCloudSafeDomTiming().modalOpenWaitMs;
         while (Date.now() < wEnd) {
           await sleep(120);
           root = getQuestRoot();
@@ -6106,7 +6319,7 @@ class GameAutoPilot(
   }
   async function probeThienBaoKhoInQuestTab(doEnter) {
     var failOut = { checked: false, entered: false, exhausted: false, usedMin: -1, maxMin: -1, tvUsedToday: false, tvCount: -1, summary: '' };
-    if (!canRunHiddenConsumable()) return failOut;
+    if (!await ensureHiddenModalReady()) return failOut;
 
     var isShown = function (el) { return isDomUsable(el); };
     var findQuestTabBtn = function () { return findGameNavButton('quest'); };
@@ -7448,7 +7661,7 @@ class GameAutoPilot(
     async function switchMode(targetMode) {
       if (targetMode !== 'tower' && targetMode !== 'tbk') {
         try { if (typeof releaseOrbitKeys === 'function') releaseOrbitKeys(); } catch (eSwRel) {}
-        var r = await api('cheDo', { m: targetMode }, 2200);
+        var r = await api('cheDo', { m: targetMode }, getCloudSafeDomTiming().apiActionMs);
         if (r && r.ok && r.m === targetMode) {
           await sleep(300);
           var dmAfterApi = readDomModeFallback();
@@ -8036,7 +8249,10 @@ class GameAutoPilot(
     if (!I) return;
     try {
       if (I.khan === true) dayAdd('khanDone', 1);
-      if ((I.ldtMax | 0) > 0 && (I.ldtMua | 0) >= (I.ldtMax | 0)) dayAdd('ldtMuaDone', 1);
+      if (!I._fallback && (I.ldtMax | 0) > 0) {
+        if ((I.ldtMua | 0) >= (I.ldtMax | 0)) dayAdd('ldtMuaDone', 1);
+        else if (dayGet('ldtMuaDone') > 0) dayClear('ldtMuaDone');
+      }
       var knbCap = A.cfg.knbMua | 0;
       if (knbCap > 0) {
         var knbDoneNow = demKnb() >= Math.min(knbCap, KNB_NGAY) || (typeof I.knbCon === 'number' && isFinite(I.knbCon) && I.knbCon <= 0);
@@ -8320,6 +8536,7 @@ class GameAutoPilot(
           [doiNguyenLieuThua, 'suKien']
         ];
         for (var mi = 0; mi < modalTasks.length; mi++) {
+          if (isModalLocked()) await waitModalLockFree(getCloudSafeDomTiming().modalLockWaitMs);
           if (!await safeStep(modalTasks[mi][0], modalTasks[mi][1])) break;
         }
         // Chi mo lai Phuc Duyen / mua LBDT ngay neu Bang Hoi vua doi them trong nhip nay
