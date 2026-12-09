@@ -88,6 +88,9 @@ fun AutoConfigDialog(
 
     var k2kText by remember(tabIndex) { mutableStateOf(currentConfig.k2k.toString()) }
     var lbMuaText by remember(tabIndex) { mutableStateOf(currentConfig.lbMua.toString()) }
+    var stUseMaxText by remember(tabIndex) { mutableStateOf(currentConfig.stUseMax.toString()) }
+    var onlyTowerStMaxText by remember(tabIndex) { mutableStateOf(currentConfig.onlyTowerStMax.toString()) }
+    var afterTowerStMaxText by remember(tabIndex) { mutableStateOf(currentConfig.afterTowerStMax.toString()) }
     var knbMuaText by remember(tabIndex) { mutableStateOf(currentConfig.knbMua.toString()) }
     var knbGiuText by remember(tabIndex) { mutableStateOf(currentConfig.knbGiu.toString()) }
     var statusNotice by remember(tabIndex) { mutableStateOf<String?>(null) }
@@ -101,6 +104,9 @@ fun AutoConfigDialog(
     fun buildDraftConfig(): AutoConfig = draft.copy(
         k2k = parseClamped(k2kText, AutoConfig.K2K_MAX),
         lbMua = parseClamped(lbMuaText, AutoConfig.LB_MUA_MAX),
+        stUseMax = parseClamped(stUseMaxText, AutoConfig.ST_USE_MAX),
+        onlyTowerStMax = parseClamped(onlyTowerStMaxText, AutoConfig.ST_USE_MAX),
+        afterTowerStMax = parseClamped(afterTowerStMaxText, AutoConfig.ST_USE_MAX),
         knbMua = parseClamped(knbMuaText, AutoConfig.KNB_MUA_MAX),
         knbGiu = parseClamped(knbGiuText, AutoConfig.KNB_GIU_MAX)
     )
@@ -330,10 +336,28 @@ fun AutoConfigDialog(
                                 }
                             }
                             Text(
-                                text = "Ưu tiên leo tháp liên tục, dừng tự uống bình buff, vẫn nhận việc ngày nền chưa xong.",
+                                text = "Ưu tiên leo tháp liên tục (tạm ngưng buff khi trong Tháp); hết 1000 tầng/ngày sẽ mở lại buff & chạy theo lựa chọn dưới đây.",
                                 color = if (draft.thapNeDon) Color(0xFF6EE7B7) else Color(0xFF94A3B8),
                                 fontSize = 9.sp,
-                                modifier = Modifier.padding(start = 6.dp, bottom = 2.dp)
+                                modifier = Modifier.padding(start = 6.dp, bottom = 4.dp)
+                            )
+                            PostTowerLimitActionSection(
+                                headerText = "Sau khi hết 1000 tầng tháp:",
+                                selectedAction = draft.onlyTowerHetAction,
+                                farmMap = draft.farmMap,
+                                stMaxText = onlyTowerStMaxText,
+                                farmTag = "auto_only_tower_het_farm",
+                                satThuTag = "auto_only_tower_het_sat_thu",
+                                mapTag = "auto_only_tower_map_dropdown",
+                                stCountTag = "auto_num_onlyTowerStMax",
+                                isParentActive = draft.thapNeDon,
+                                onSelectAction = { act ->
+                                    draft = draft.copy(thapNeDon = true, onlyTowerHetAction = act)
+                                },
+                                onSelectMap = { mapName ->
+                                    draft = draft.copy(thapNeDon = true, farmMap = mapName)
+                                },
+                                onChangeStMaxText = { onlyTowerStMaxText = it }
                             )
                         }
                     }
@@ -345,6 +369,14 @@ fun AutoConfigDialog(
                     AutoCheckRow("Sát Thủ", draft.st, "auto_check_st") {
                         draft = draft.copy(st = it)
                     }
+                    CompactLbLimitRow(
+                        label = "Số LB Sát Thủ dùng:",
+                        value = stUseMaxText,
+                        hint = "cái/ngày (0 = hết)",
+                        testTag = "auto_num_stUseMax",
+                        modifier = Modifier.padding(start = 26.dp, end = 4.dp, bottom = 4.dp),
+                        onChange = { stUseMaxText = it }
+                    )
                     AutoCheckRow("Mua LBDT", draft.ldtMua, "auto_check_ldtMua") {
                         draft = draft.copy(ldtMua = it)
                     }
@@ -462,6 +494,8 @@ fun AutoConfigDialog(
                         farmMap = draft.farmMap,
                         afterDailyThap = draft.thap && !draft.afterDailyFarm,
                         thapAfterMode = draft.thapAfterMode,
+                        afterTowerHetAction = draft.afterTowerHetAction,
+                        afterTowerStMaxText = afterTowerStMaxText,
                         onToggleFarm = { checked ->
                             draft = draft.copy(
                                 afterDailyEnabled = if (checked) true else draft.afterDailyEnabled,
@@ -491,7 +525,24 @@ fun AutoConfigDialog(
                                 thap = true,
                                 thapAfterMode = modeKey
                             )
-                        }
+                        },
+                        onSelectAfterTowerHetAction = { act ->
+                            draft = draft.copy(
+                                afterDailyEnabled = true,
+                                afterDailyFarm = false,
+                                thap = true,
+                                afterTowerHetAction = act
+                            )
+                        },
+                        onSelectAfterTowerMap = { mapName ->
+                            draft = draft.copy(
+                                afterDailyEnabled = true,
+                                afterDailyFarm = false,
+                                thap = true,
+                                farmMap = mapName
+                            )
+                        },
+                        onChangeAfterTowerStMaxText = { afterTowerStMaxText = it }
                     )
 
                     // 4. Cấu hình Leo Tháp: Môn phái, Chiêu chính 9x & Kiểu né đòn
@@ -647,7 +698,7 @@ fun AutoConfigDialog(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "• Thứ tự khi tích đủ: Dã Tẩu → Sát Thủ → Phó Bản → Thiên Bảo Khố (Thông Thiên Tháp) → Luyện Công (chọn map) hoặc Leo Tháp (Xa em ra / Bình thường). Bỏ tích mục nào sẽ tự bỏ qua mục đó.\n• Chỉ Leo Tháp: bỏ qua chuỗi hoạt động & dừng tự uống bình buff; vẫn nhận việc ngày nền chưa xong.",
+                                text = "• Thứ tự khi tích đủ: Dã Tẩu → Sát Thủ → Phó Bản → Thiên Bảo Khố (Thông Thiên Tháp) → Luyện Công (chọn map) hoặc Leo Tháp (hết 1000 tầng chuyển Luyện công / Boss Sát Thủ → LC).\n• Chỉ Leo Tháp: bỏ qua chuỗi hoạt động & tạm dừng buff khi trong Tháp; hết 1000 tầng/ngày sẽ mở lại buff và chuyển Boss ST / Luyện công.",
                                 color = Color(0xFFCBD5E1),
                                 fontSize = 9.sp,
                                 modifier = Modifier.padding(top = 3.dp)
@@ -785,10 +836,15 @@ private fun AfterDailyActionSelector(
     farmMap: String,
     afterDailyThap: Boolean,
     thapAfterMode: String,
+    afterTowerHetAction: String,
+    afterTowerStMaxText: String,
     onToggleFarm: (Boolean) -> Unit,
     onSelectMap: (String) -> Unit,
     onToggleThap: (Boolean) -> Unit,
-    onSelectThapMode: (String) -> Unit
+    onSelectThapMode: (String) -> Unit,
+    onSelectAfterTowerHetAction: (String) -> Unit,
+    onSelectAfterTowerMap: (String) -> Unit,
+    onChangeAfterTowerStMaxText: (String) -> Unit
 ) {
     var mapExpanded by remember { mutableStateOf(false) }
     val normalizedThapMode = AutoConfig.normalizeThapAfterMode(thapAfterMode)
@@ -968,7 +1024,262 @@ private fun AfterDailyActionSelector(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(5.dp))
+            PostTowerLimitActionSection(
+                headerText = "Hết 1000 tầng tháp sẽ chuyển:",
+                selectedAction = afterTowerHetAction,
+                farmMap = farmMap,
+                stMaxText = afterTowerStMaxText,
+                farmTag = "auto_after_tower_het_farm",
+                satThuTag = "auto_after_tower_het_sat_thu",
+                mapTag = "auto_after_tower_map_dropdown",
+                stCountTag = "auto_num_afterTowerStMax",
+                isParentActive = enabled && afterDailyThap,
+                onSelectAction = onSelectAfterTowerHetAction,
+                onSelectMap = onSelectAfterTowerMap,
+                onChangeStMaxText = onChangeAfterTowerStMaxText
+            )
         }
+    }
+}
+
+@Composable
+private fun PostTowerLimitActionSection(
+    headerText: String,
+    selectedAction: String,
+    farmMap: String,
+    stMaxText: String,
+    farmTag: String,
+    satThuTag: String,
+    mapTag: String,
+    stCountTag: String,
+    isParentActive: Boolean,
+    onSelectAction: (String) -> Unit,
+    onSelectMap: (String) -> Unit,
+    onChangeStMaxText: (String) -> Unit
+) {
+    val normAction = AutoConfig.normalizeThapHetAction(selectedAction)
+    val isFarmSelected = normAction == AutoConfig.THAP_HET_FARM
+    val isSatThuSelected = normAction == AutoConfig.THAP_HET_SAT_THU
+    var mapExpanded by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 6.dp, top = 2.dp, bottom = 2.dp)
+    ) {
+        Text(
+            text = headerText,
+            color = if (isParentActive) Color(0xFFFDE68A) else Color(0xFF94A3B8),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Hàng 1: Luyện công + Chọn map
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (isParentActive && isFarmSelected) Color(0xFF065F46) else Color(0xC7131E1A))
+                    .border(
+                        1.dp,
+                        if (isParentActive && isFarmSelected) Color(0xFF10B981) else Color(0xFF475569),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .clickable { onSelectAction(AutoConfig.THAP_HET_FARM) }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag(farmTag),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = isFarmSelected,
+                    onCheckedChange = { onSelectAction(AutoConfig.THAP_HET_FARM) },
+                    modifier = Modifier.size(18.dp),
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = Color(0xFF10B981),
+                        uncheckedColor = Color(0xFF64748B)
+                    )
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Luyện Công",
+                    color = if (isFarmSelected) Color.White else Color(0xFFCBD5E1),
+                    fontSize = 9.5.sp,
+                    fontWeight = if (isFarmSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+
+            Box(modifier = Modifier.weight(1f)) {
+                val boxShape = RoundedCornerShape(6.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 38.dp)
+                        .clip(boxShape)
+                        .background(Color(0xC7131E1A))
+                        .border(
+                            1.dp,
+                            if (isParentActive && farmMap.isNotBlank()) Color(0xFF10B981) else Color(0xFF475569),
+                            boxShape
+                        )
+                        .clickable { mapExpanded = true }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag(mapTag),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = normalize130MapName(farmMap),
+                        color = Color.White,
+                        fontSize = 9.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.ArrowDropDown,
+                        contentDescription = "Chọn map Luyện Công",
+                        tint = Color(0xFF94A3B8),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = mapExpanded,
+                    onDismissRequest = { mapExpanded = false },
+                    modifier = Modifier
+                        .background(Color(0xB80A110E))
+                        .heightIn(max = 320.dp)
+                ) {
+                    listOf("Mạc Bắc Thảo Nguyên", "Vi sơn đảo").forEach { mName ->
+                        val isChecked = normalize130MapName(farmMap) == mName
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = if (isChecked) "✓ $mName" else mName,
+                                    color = if (isChecked) Color(0xFF6EE7B7) else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = if (isChecked) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            onClick = {
+                                mapExpanded = false
+                                onSelectMap(mName)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        // Hàng 2: Đánh Boss Sát Thủ -> về Luyện Công + Số LB Sát Thủ dùng
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 38.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (isParentActive && isSatThuSelected) Color(0xFF065F46) else Color(0xC7131E1A))
+                    .border(
+                        1.dp,
+                        if (isParentActive && isSatThuSelected) Color(0xFF10B981) else Color(0xFF475569),
+                        RoundedCornerShape(6.dp)
+                    )
+                    .clickable { onSelectAction(AutoConfig.THAP_HET_SAT_THU) }
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag(satThuTag),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Checkbox(
+                    checked = isSatThuSelected,
+                    onCheckedChange = { onSelectAction(AutoConfig.THAP_HET_SAT_THU) },
+                    modifier = Modifier.size(18.dp),
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = Color(0xFF10B981),
+                        uncheckedColor = Color(0xFF64748B)
+                    )
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = "Boss ST → LC",
+                    color = if (isSatThuSelected) Color.White else Color(0xFFCBD5E1),
+                    fontSize = 9.5.sp,
+                    fontWeight = if (isSatThuSelected) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+
+            CompactLbLimitRow(
+                label = "LB:",
+                value = stMaxText,
+                hint = "(0=hết)",
+                testTag = stCountTag,
+                modifier = Modifier.weight(1f),
+                onChange = onChangeStMaxText
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompactLbLimitRow(
+    label: String,
+    value: String,
+    hint: String,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    onChange: (String) -> Unit
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = label,
+            color = Color(0xFFCBD5E1),
+            fontSize = 9.sp,
+            maxLines = 1
+        )
+        OutlinedTextField(
+            value = value,
+            onValueChange = { raw ->
+                val digits = raw.filter { it.isDigit() }
+                onChange(if (digits.isEmpty()) "" else digits.take(4))
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Color(0xFFE6C67A),
+                unfocusedBorderColor = Color(0xFF475569),
+                focusedTextColor = Color.White,
+                unfocusedTextColor = Color.White
+            ),
+            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 10.sp),
+            modifier = Modifier
+                .width(64.dp)
+                .height(44.dp)
+                .testTag(testTag)
+        )
+        Text(
+            text = hint,
+            color = Color(0xFF94A3B8),
+            fontSize = 8.5.sp,
+            maxLines = 1
+        )
     }
 }
 @Composable

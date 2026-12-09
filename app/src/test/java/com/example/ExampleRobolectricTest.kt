@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import com.example.data.PreferencesManager
 import com.example.model.CharacterStats
 import com.example.ui.components.SidebarView
@@ -18,6 +19,7 @@ import com.example.ui.theme.MyApplicationTheme
 import com.example.webview.AutoConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -572,5 +574,57 @@ class ExampleRobolectricTest {
 
     prefs.setDeviceOptMode(com.example.webview.DeviceOptimizationMode.EMULATOR)
     assertEquals(com.example.webview.DeviceOptimizationMode.EMULATOR, prefs.getDeviceOptMode())
+  }
+
+  @Test
+  fun `autoConfigDialog saves 1000-floor tower fallback and Sat Thu LB limits on both sections`() {
+    var savedCfg: com.example.webview.AutoConfig? = null
+    composeTestRule.setContent {
+      MyApplicationTheme(darkTheme = true) {
+        com.example.ui.components.AutoConfigDialog(
+          tabIndex = 0,
+          tabCount = 1,
+          configs = listOf(com.example.webview.AutoConfig(on = true)),
+          onSelectTab = {},
+          onSave = { _, cfg -> savedCfg = cfg },
+          onSaveAll = {},
+          onResetCounters = {},
+          onDismiss = {}
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("auto_num_stUseMax").performScrollTo().performTextReplacement("7")
+    composeTestRule.onNodeWithTag("auto_after_tower_het_sat_thu").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("auto_num_afterTowerStMax").performScrollTo().performTextReplacement("4")
+    composeTestRule.onNodeWithTag("auto_only_tower_het_sat_thu").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("auto_num_onlyTowerStMax").performScrollTo().performTextReplacement("9")
+    composeTestRule.onNodeWithTag("save_auto_config_button").performClick()
+
+    assertNotNull(savedCfg)
+    assertEquals(7, savedCfg?.stUseMax)
+    assertEquals(com.example.webview.AutoConfig.THAP_HET_SAT_THU, savedCfg?.afterTowerHetAction)
+    assertEquals(4, savedCfg?.afterTowerStMax)
+    assertEquals(com.example.webview.AutoConfig.THAP_HET_SAT_THU, savedCfg?.onlyTowerHetAction)
+    assertEquals(9, savedCfg?.onlyTowerStMax)
+  }
+
+  @Test
+  fun `autoConfig roundTrips 1000-floor tower fallback and Sat Thu LB limits via JSON`() {
+    val rawJson = """{"on":true,"thapNeDon":true,"st":true,"stUseMax":12,"onlyTowerHetAction":"SAT_THU","onlyTowerStMax":8,"afterDailyEnabled":true,"thap":true,"afterTowerHetAction":"SAT_THU","afterTowerStMax":5,"farmMap":"Vi sơn đảo"}"""
+    val cfg = AutoConfig.fromJson(rawJson)
+    assertEquals(12, cfg.stUseMax)
+    assertEquals(AutoConfig.THAP_HET_SAT_THU, cfg.onlyTowerHetAction)
+    assertEquals(8, cfg.onlyTowerStMax)
+    assertEquals(AutoConfig.THAP_HET_SAT_THU, cfg.afterTowerHetAction)
+    assertEquals(5, cfg.afterTowerStMax)
+    assertEquals("Vi sơn đảo", cfg.farmMap)
+
+    val serialized = cfg.toJson()
+    assertEquals(12, serialized.optInt("stUseMax"))
+    assertEquals("SAT_THU", serialized.optString("onlyTowerHetAction"))
+    assertEquals(8, serialized.optInt("onlyTowerStMax"))
+    assertEquals("SAT_THU", serialized.optString("afterTowerHetAction"))
+    assertEquals(5, serialized.optInt("afterTowerStMax"))
   }
 }

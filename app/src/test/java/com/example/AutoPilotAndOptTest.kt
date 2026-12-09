@@ -274,7 +274,7 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("switchMode"))
         assertTrue(script.contains("prevKey"))
         assertTrue(script.contains("var VER = '" + GameAutoPilot.SCRIPT_VER + "';"))
-        assertEquals("vlmauto-106", GameAutoPilot.SCRIPT_VER)
+        assertEquals("vlmauto-107", GameAutoPilot.SCRIPT_VER)
         assertTrue(script.contains("'ctrlBtn'"))
         assertTrue(script.contains("tu dieu khien"))
         assertTrue(script.contains("[data-u=\"quest\"]"))
@@ -286,7 +286,7 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("A.bossHkUserBypassSlot !== activeBossSlot"))
         assertTrue(script.contains("detectBossHkState"))
         assertTrue(script.contains("bossHkClearedSet"))
-        assertTrue(script.contains("var restoreTargetMode = forceOnlyTower ? 'tower' : savedBossPrev;"))
+        assertTrue(script.contains("var restoreTargetMode = (forceOnlyTower && !towerDoneBoss)"))
         assertTrue(script.contains("IDLE_COLLAPSE_MS = 45000"))
         assertTrue(script.contains("A._jsPointerActive"))
         assertTrue(script.contains("window.__vlmTouchStamp"))
@@ -584,5 +584,51 @@ class AutoPilotAndOptTest {
         } finally {
             com.example.webview.DeviceProfiler.setSelectedMode(prevMode)
         }
+    }
+
+    @Test
+    fun tower1000DailyLimitAndSatThuQuotas_injectPostTowerAndBuffRestoreLogic() {
+        val rawJson = """{"on":true,"thapNeDon":true,"st":true,"stUseMax":12,"onlyTowerHetAction":"SAT_THU","onlyTowerStMax":8,"afterDailyEnabled":true,"thap":true,"afterTowerHetAction":"SAT_THU","afterTowerStMax":5,"farmMap":"Vi sơn đảo"}"""
+        val cfg = com.example.webview.AutoConfig(
+            on = true,
+            thapNeDon = true,
+            st = true,
+            stUseMax = 12,
+            onlyTowerHetAction = com.example.webview.AutoConfig.THAP_HET_SAT_THU,
+            onlyTowerStMax = 8,
+            afterDailyEnabled = true,
+            thap = true,
+            afterTowerHetAction = com.example.webview.AutoConfig.THAP_HET_SAT_THU,
+            afterTowerStMax = 5,
+            farmMap = "Vi sơn đảo"
+        )
+        assertEquals(12, cfg.stUseMax)
+        assertEquals(com.example.webview.AutoConfig.THAP_HET_SAT_THU, cfg.onlyTowerHetAction)
+        assertEquals(8, cfg.onlyTowerStMax)
+        assertEquals(com.example.webview.AutoConfig.THAP_HET_SAT_THU, cfg.afterTowerHetAction)
+        assertEquals(5, cfg.afterTowerStMax)
+
+        val pilot = GameAutoPilot(
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            tabCount = { 1 },
+            initialConfigJsonForTab = { null },
+            webViewAt = { null },
+            isTabActive = { false },
+            isSystemRunning = { true }
+        )
+        val script = pilot.buildAutoScript(0, rawJson, 0L, immediate = true)
+        assertTrue(script.contains("function isTowerApiExhausted(I)"))
+        assertTrue(script.contains("function isTowerDailyDoneForRun(I)"))
+        assertTrue(script.contains("function getPostTowerStQuotaInfo(I)"))
+        assertTrue(script.contains("function isPostTowerStActiveNow(I)"))
+        assertTrue(script.contains("function detectTower1000InLiveUi()"))
+        assertTrue(script.contains("async function probeTowerInQuestTab()"))
+        assertTrue(script.contains("dayAdd('thap1000Done', 1)"))
+        assertTrue(script.contains("dayAdd('stThapUsed', lbDelta)"))
+        assertTrue(script.contains("dayAdd('stDailyUsed', lbDelta)"))
+        assertTrue(script.contains("if (A.cfg.thapNeDon && !isTowerDailyDoneForRun(I)) return;"))
+        assertTrue(script.contains("var modalTasks = (A.cfg.thapNeDon && !isTowerDailyDoneForRun(Ipre)) ? ["))
+        assertTrue(script.contains("var allowPostTowerFarmA = towerDoneA && postStDoneA"))
+        assertTrue(script.contains("if (isTowerDailyDoneForRun(A.info)) return false;"))
     }
 }

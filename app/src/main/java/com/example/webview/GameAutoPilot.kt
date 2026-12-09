@@ -103,7 +103,12 @@ data class AutoConfig(
     val bangLbdt: Boolean = false,
     val bangPd: Boolean = false,
     val doiNguyenLieu: Set<String> = emptySet(),
-    val tbk: Boolean = false
+    val tbk: Boolean = false,
+    val stUseMax: Int = 0,
+    val onlyTowerHetAction: String = THAP_HET_FARM,
+    val onlyTowerStMax: Int = 0,
+    val afterTowerHetAction: String = THAP_HET_FARM,
+    val afterTowerStMax: Int = 0
 ) {
     fun toJson(): JSONObject {
         val o = JSONObject()
@@ -138,6 +143,11 @@ data class AutoConfig(
         o.put("bangLbdt", bangLbdt)
         o.put("bangPd", bangPd)
         o.put("tbk", tbk)
+        o.put("stUseMax", stUseMax)
+        o.put("onlyTowerHetAction", normalizeThapHetAction(onlyTowerHetAction))
+        o.put("onlyTowerStMax", onlyTowerStMax)
+        o.put("afterTowerHetAction", normalizeThapHetAction(afterTowerHetAction))
+        o.put("afterTowerStMax", afterTowerStMax)
 
         val arr = org.json.JSONArray()
         doiNguyenLieu.forEach { arr.put(it) }
@@ -157,6 +167,7 @@ data class AutoConfig(
     companion object {
         const val K2K_MAX = 100_000
         const val LB_MUA_MAX = 100
+        const val ST_USE_MAX = 500
         const val KNB_MUA_MAX = 1000
         const val KNB_GIU_MAX = 10_000_000
 
@@ -166,6 +177,16 @@ data class AutoConfig(
 
         const val THAP_MODE_ORBIT = "ORBIT"
         const val THAP_MODE_NORMAL = "NORMAL"
+
+        const val THAP_HET_FARM = "FARM"
+        const val THAP_HET_SAT_THU = "SAT_THU"
+
+        fun normalizeThapHetAction(raw: String?): String {
+            return when (raw?.trim()?.uppercase()) {
+                THAP_HET_SAT_THU, "ST", "SATTHU", "BOSS_ST" -> THAP_HET_SAT_THU
+                else -> THAP_HET_FARM
+            }
+        }
 
         fun normalizeThapAfterMode(raw: String?): String {
             return when (raw?.trim()?.uppercase()) {
@@ -441,7 +462,12 @@ data class AutoConfig(
                 bangLbdt = o.optBoolean("bangLbdt", DEF.bangLbdt),
                 bangPd = o.optBoolean("bangPd", DEF.bangPd),
                 doiNguyenLieu = nguyenLieuSet,
-                tbk = parsedTbk
+                tbk = parsedTbk,
+                stUseMax = clamp(o.optInt("stUseMax", DEF.stUseMax), ST_USE_MAX),
+                onlyTowerHetAction = normalizeThapHetAction(o.optString("onlyTowerHetAction", DEF.onlyTowerHetAction)),
+                onlyTowerStMax = clamp(o.optInt("onlyTowerStMax", DEF.onlyTowerStMax), ST_USE_MAX),
+                afterTowerHetAction = normalizeThapHetAction(o.optString("afterTowerHetAction", DEF.afterTowerHetAction)),
+                afterTowerStMax = clamp(o.optInt("afterTowerStMax", DEF.afterTowerStMax), ST_USE_MAX)
             )
         }
 
@@ -461,7 +487,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 24L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-106"
+        const val SCRIPT_VER = "vlmauto-107"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -980,9 +1006,10 @@ class GameAutoPilot(
     return norm(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
   };
 
-  var DEF = { on: false, theGiaoDich: false, dt: true, ldtMua: true, k2k: 0, pd: true, st: true, lbMua: 0,
+  var DEF = { on: false, theGiaoDich: false, dt: true, ldtMua: true, k2k: 0, pd: true, st: true, stUseMax: 0, lbMua: 0,
     knbMua: 0, knbGiu: 0, qua: true, evHb: false, evDhb: false, khan: true, ttl: true,
-    ttlMua: false, tt2: true, tt2Mua: false, pb: true, afterDailyEnabled: false, afterDailyFarm: false, farmMap: '', tbk: false, thap: false, thapAfterMode: 'NORMAL', thapNeDon: false, thapNeDonStyle: 'AUTO', thapMainSkill: '', qht: false, qhtMua: false };
+    ttlMua: false, tt2: true, tt2Mua: false, pb: true, afterDailyEnabled: false, afterDailyFarm: false, farmMap: '', tbk: false, thap: false, thapAfterMode: 'NORMAL', thapNeDon: false, thapNeDonStyle: 'AUTO', thapMainSkill: '', qht: false, qhtMua: false,
+    onlyTowerHetAction: 'FARM', onlyTowerStMax: 0, afterTowerHetAction: 'FARM', afterTowerStMax: 0 };
 
   var A = {
     cfg: Object.assign({}, DEF, CFG0 || {}),
@@ -1357,9 +1384,19 @@ class GameAutoPilot(
       A.cfg.thapNeDon = !!A.cfg.thapNeDon;
       A.cfg.thapNeDonStyle = normalizeOrbitStyleJs(A.cfg.thapNeDonStyle);
       A.cfg.thapMainSkill = String(A.cfg.thapMainSkill || '').trim();
+      A.cfg.stUseMax = Math.max(0, A.cfg.stUseMax | 0);
+      A.cfg.onlyTowerHetAction = (String(A.cfg.onlyTowerHetAction || '').toUpperCase().trim() === 'SAT_THU') ? 'SAT_THU' : 'FARM';
+      A.cfg.onlyTowerStMax = Math.max(0, A.cfg.onlyTowerStMax | 0);
+      A.cfg.afterTowerHetAction = (String(A.cfg.afterTowerHetAction || '').toUpperCase().trim() === 'SAT_THU') ? 'SAT_THU' : 'FARM';
+      A.cfg.afterTowerStMax = Math.max(0, A.cfg.afterTowerStMax | 0);
+      A.towerRejectCount = 0;
+      A.towerTryAt = 0;
+      A._postTowerStEntered = false;
+      delete A.cool.tower_soft_limit;
+      delete A.cool.tower_probe;
     } catch (e) {}
     if (!imm && typeof t === 'number' && t > A.touchK) A.touchK = t;
-    if (!A.cfg.on || A.cfg.thapAfterMode !== 'ORBIT' || (!A.cfg.thapNeDon && !(A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm))) {
+    if (!A.cfg.on || A.cfg.thapAfterMode !== 'ORBIT' || isTowerDailyDoneForRun(A.info) || (!A.cfg.thapNeDon && !(A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm))) {
       try { if (typeof releaseOrbitKeys === 'function') releaseOrbitKeys(); } catch (eRel) {}
       try { if (typeof towerLockSet === 'function') towerLockSet(false); } catch (eTl) {}
     }
@@ -1390,6 +1427,10 @@ class GameAutoPilot(
       A.towerStuckDomSince = 0;
       A._lastAfterDailyLogSig = '';
       A.tbkFailCount = 0;
+      A.towerRejectCount = 0;
+      A.towerTryAt = 0;
+      A._postTowerStEntered = false;
+      A._stLastSpentAt = 0;
       delete A.cool.tbk_tinvat;
       delete A.cool.tbk_use_tinvat;
       delete A.cool.evHongBao;
@@ -1450,6 +1491,10 @@ class GameAutoPilot(
       A.pbxApiBaseline = 0;
       A._lastAfterDailyLogSig = '';
       A.tbkFailCount = 0;
+      A.towerRejectCount = 0;
+      A.towerTryAt = 0;
+      A._postTowerStEntered = false;
+      A._stLastSpentAt = 0;
       delete A.cool.tbk_tinvat;
       delete A.cool.tbk_use_tinvat;
       delete A.cool.evHongBao;
@@ -2491,15 +2536,19 @@ class GameAutoPilot(
   }
 
   async function troThu(I) {
-    if (A.cfg.thapNeDon || !I || I._fallback) return;
+    if (!I || I._fallback) return;
+    var postTowerWanted = isPostTowerStActiveNow(I);
+    if (A.cfg.thapNeDon && !isTowerDailyDoneForRun(I)) return;
     var dt = I.dt || {};
     var dtMax = (dt.max | 0) > 0 ? (dt.max | 0) : 200;
     var dtRemZero = (typeof dt.con === 'number' && dt.con <= 0);
     var dtDoneNow = !!(dt.du || dtRemZero || ((dt.today | 0) >= dtMax && ((I.ldt | 0) <= 0 || dtRemZero)));
     var dtStallNow = !!((A.dtLastProgressAt > 0 && (Date.now() - A.dtLastProgressAt > 30 * 60000)) || (A.cool.dt_stall_skip && Date.now() < A.cool.dt_stall_skip));
-    var dtPendingNow = !!(A.cfg.dt && (I.lvl | 0) >= 20 && !dtDoneNow && !dtStallNow);
-    var wantDt = !!A.cfg.dt;
-    var wantSt = !!(A.cfg.st && !dtPendingNow);
+    var dtPendingNow = !!(!A.cfg.thapNeDon && A.cfg.dt && (I.lvl | 0) >= 20 && !dtDoneNow && !dtStallNow);
+    var stDailyCap = (A.cfg.stUseMax | 0);
+    var stDailyQuotaHit = (stDailyCap > 0 && dayGet('stDailyUsed') >= stDailyCap);
+    var wantDt = (!A.cfg.thapNeDon && !!A.cfg.dt);
+    var wantSt = !!((!A.cfg.thapNeDon && A.cfg.st && !stDailyQuotaHit && !dtPendingNow) || postTowerWanted);
     var needTurnOn = (wantDt && (!dt.auto || !I.autoLdt)) || (wantSt && !I.autoSt);
     var needTurnOff = (!wantDt && !!dt.auto) || (!wantSt && !!I.autoSt);
     var stFlipped = (typeof A.ttLastStState === 'boolean' && A.ttLastStState !== wantSt);
@@ -3901,7 +3950,7 @@ class GameAutoPilot(
   }
 
   async function suDungVatPhamTieuHao(I) {
-    if (A.cfg.thapNeDon) return;
+    if (A.cfg.thapNeDon && !isTowerDailyDoneForRun(I)) return;
     if (!A.cfg.ttl && !A.cfg.tt2 && !A.cfg.qht) return;
     if ((A.cool.buff_scan_15m || 0) > Date.now()) return;
     var hud = scanHudBuffs(I);
@@ -4208,12 +4257,19 @@ class GameAutoPilot(
   }
   async function muaLb(I) {
     var cap = A.cfg.lbMua | 0;
-    if (!A.cfg.st || cap <= 0 || (I.lb | 0) > 0 || (I.lvl | 0) < 20 || !ready('lb', 3 * 60000)) return;
-    var n = Math.min(10, cap - dayGet('lb'), Math.max(0, (I.lbMax | 0) - (I.lbMua | 0)));
+    var stDailyCap = A.cfg.stUseMax | 0;
+    var stDailyRem = (stDailyCap > 0) ? Math.max(0, stDailyCap - dayGet('stDailyUsed')) : 9999;
+    var dailyNeed = (!A.cfg.thapNeDon && A.cfg.st && stDailyRem > 0);
+    var postInfo = getPostTowerStQuotaInfo(I);
+    var postNeed = !!(postInfo.enabled && postInfo.rem > 0);
+    if ((!dailyNeed && !postNeed) || cap <= 0 || (I.lb | 0) > 0 || (I.lvl | 0) < 20 || !ready('lb', 3 * 60000)) return;
+    var remByQuota = postNeed ? postInfo.rem : stDailyRem;
+    var n = Math.min(10, cap - dayGet('lb'), remByQuota, Math.max(0, (I.lbMax | 0) - (I.lbMua | 0)));
     if (n <= 0) return;
     var r = await api('muaLb', { n: n });
     if (r && r.ok && r.n > 0) {
       dayAdd('lb', r.n);
+      if (typeof A.stLastLb === 'number') A.stLastLb += (r.n | 0);
       note('mua ' + r.n + ' Lệnh Bài Sát Thủ (' + (r.n * 100) + ' KNB)');
     }
   }
@@ -7886,7 +7942,14 @@ class GameAutoPilot(
         return;
       }
     } else if (savedBossPrev) {
-      var restoreTargetMode = forceOnlyTower ? 'tower' : savedBossPrev;
+      var towerDoneBoss = isTowerDailyDoneForRun(I);
+      var postBossInfo = getPostTowerStQuotaInfo(I);
+      var postBossStReady = !!(postBossInfo.enabled && postBossInfo.rem > 0 && !I._fallback && !stXong() && ((I.lb | 0) > 0 || !!I.sat));
+      var restoreTargetMode = (forceOnlyTower && !towerDoneBoss)
+        ? 'tower'
+        : (towerDoneBoss && (forceOnlyTower || savedBossPrev === 'tower')
+            ? (postBossStReady ? 'quest' : 'farm')
+            : savedBossPrev);
       if (!I.dead && !I.dg && !I.sat && !isUserControlling(3500) && ready('mode_bosshk_restore', 6000)) {
         if (mode !== restoreTargetMode) {
           if (await switchMode(restoreTargetMode)) {
@@ -7915,8 +7978,10 @@ class GameAutoPilot(
         await muaKnb(I);
       }
       if (!forceOnlyTower) {
+        var stDailyCapSweep = A.cfg.stUseMax | 0;
+        var stDailyHitSweep = (stDailyCapSweep > 0 && dayGet('stDailyUsed') >= stDailyCapSweep);
         var hasMissedDt = !!(A.cfg.dt && lv >= 20 && !t.du && !dtStalled30m && ((t.today | 0) < (t.max | 0) || ((I.ldt | 0) > 0 && (t.con | 0) > 0)));
-        var hasMissedSt = !!(A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong());
+        var hasMissedSt = !!(A.cfg.st && !stDailyHitSweep && lv >= 20 && (I.lb | 0) > 0 && !stXong());
         var hasMissedPb = !!(A.cfg.pb && !pbXong() && !pbOver3h);
         if (hasMissedSt && A.cool.st_soft_skip && now >= A.cool.st_soft_skip) {
           delete A.cool.st_soft_skip;
@@ -7944,7 +8009,7 @@ class GameAutoPilot(
       (typeof I.stCon === 'number' && I.stCon <= 0) ||
       (typeof I.satCon === 'number' && I.satCon <= 0)));
     if (stHetApi && !stXong()) dayAdd('stx', 1);
-    if (I.sat || (typeof A.stLastLb === 'number' && (I.lb | 0) < A.stLastLb)) {
+    if (I.sat || (A._stLastSpentAt && now - A._stLastSpentAt < 60000) || (typeof A.stLastLb === 'number' && (I.lb | 0) < A.stLastLb)) {
       A.stIdleSince = 0;
       A.stNoHelperSince = 0;
       A.stSoftSkipCount = 0;
@@ -7956,36 +8021,10 @@ class GameAutoPilot(
       delete A.cool.pld_skip;
       A.pldIdleSince = 0;
     }
-    var stHelperConfirmed = !!(!I._fallback && I.autoSt === true);
-    var stWaitEligible = !!(A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong() && !dtCon && mode === 'quest' && !onBoatNow && !I.sat && !I.dg && !I.dead);
-    if (stWaitEligible) {
-      if (stHelperConfirmed) {
-        A.stNoHelperSince = 0;
-        if (!A.stIdleSince) A.stIdleSince = now;
-        else if (now - A.stIdleSince > devTiming.stIdleMs) {
-          A.stSoftSkipCount = (A.stSoftSkipCount | 0) + 1;
-          var stSkipMin = (A.stSoftSkipCount >= 2) ? 18 : 8;
-          A.cool.st_soft_skip = now + stSkipMin * 60000;
-          A.stIdleSince = 0;
-          note('Sát Thủ chưa gọi được sau ' + Math.round(devTiming.stIdleMs / 1000) + 's (có thể đang hồi/lag) -> tạm bỏ qua ' + stSkipMin + 'p rồi quét lại (không khóa cả ngày)');
-        }
-      } else {
-        A.stIdleSince = 0;
-        if (!A.stNoHelperSince) A.stNoHelperSince = now;
-        else if (now - A.stNoHelperSince > (devTiming.stIdleMs + 20000)) {
-          A.stSoftSkipCount = (A.stSoftSkipCount | 0) + 1;
-          var stNoHelperSkipMin = (A.stSoftSkipCount >= 2) ? 18 : 8;
-          A.cool.st_soft_skip = now + stNoHelperSkipMin * 60000;
-          A.stNoHelperSince = 0;
-          note('Sát Thủ chưa bật Trợ thủ hoặc đang hồi sau ' + Math.round((devTiming.stIdleMs + 20000) / 1000) + 's -> tạm bỏ qua ' + stNoHelperSkipMin + 'p để chuyển tiếp hoạt động');
-        }
-      }
-    } else {
-      A.stIdleSince = 0;
-      A.stNoHelperSince = 0;
-    }
+    var stDailyCap = (A.cfg.stUseMax | 0);
+    var stDailyQuotaHit = (stDailyCap > 0 && dayGet('stDailyUsed') >= stDailyCap);
     var stSoftSkipped = !!(A.cool.st_soft_skip && now < A.cool.st_soft_skip);
-    var stCon = A.cfg.st && lv >= 20 && (I.lb | 0) > 0 && !stXong() && !stSoftSkipped;
+    var stCon = !forceOnlyTower && A.cfg.st && !stDailyQuotaHit && lv >= 20 && (I.lb | 0) > 0 && !stXong() && !stSoftSkipped;
     var pldOpenApi = (typeof I.pldOpen === 'boolean') ? I.pldOpen : true;
     var pldRawCon = !!(onBoatNow || ((I.pldCon > 0) && pldOpenApi));
     if (I.pldCon > 0 && !pldOpenApi && !onBoatNow) {
@@ -8028,14 +8067,70 @@ class GameAutoPilot(
 
     var tbkCon = tbkEnabled && !tbkXong() && !(A.cool.tbk_skip_err && now < A.cool.tbk_skip_err);
     var dailyDone = !dtCon && !stCon && !pldCon && !pbCon && !tbkCon;
-    var afterTowerActive = !forceOnlyTower && !!(A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm) && dailyDone;
-    var afterFarmActive = !forceOnlyTower && !!(A.cfg.afterDailyEnabled && !afterTowerActive && (A.cfg.afterDailyFarm || A.cfg.farmMap)) && dailyDone;
+    var towerDone = isTowerDailyDoneForRun(I);
+    if (!towerDone && !inTowerRightNow && !I.dead && !A.koWaitingRecovery && detectTower1000InLiveUi()) {
+      dayAdd('thap1000Done', 1);
+      towerDone = true;
+      note('Thong bao game: Da dat gioi han 1000 tang thap hom nay -> chuyen hoat dong sau Thap');
+    }
+    var afterTowerSelected = !forceOnlyTower && !!(A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm);
+    var inPostTowerOnly = !!(forceOnlyTower && towerDone);
+    var inPostTowerAfter = !!(afterTowerSelected && dailyDone && towerDone);
+    var postTowerActiveNow = (inPostTowerOnly || inPostTowerAfter);
+    var postStInfo = postTowerActiveNow ? getPostTowerStQuotaInfo(I) : { enabled: false, max: 0, used: 0, rem: 0 };
+    if (postStInfo.enabled && !A._postTowerStEntered) {
+      A._postTowerStEntered = true;
+      delete A.cool.st_soft_skip;
+      A.stSoftSkipCount = 0;
+      A.stIdleSince = 0;
+      A.stNoHelperSince = 0;
+    }
+    var postStSoftSkipped = !!(A.cool.st_soft_skip && now < A.cool.st_soft_skip);
+    var postTowerStCon = !!(postTowerActiveNow && postStInfo.enabled && postStInfo.rem > 0 && lv >= 20 && ((I.lb | 0) > 0 || !!I.sat) && !stHetApi && !stXong() && !postStSoftSkipped);
+
+    var stHelperConfirmed = !!(!I._fallback && I.autoSt === true);
+    var stAnyWantNow = !!(stCon || postTowerStCon);
+    var stWaitEligible = !!(stAnyWantNow && !dtCon && mode === 'quest' && !onBoatNow && !I.sat && !I.dg && !I.dead);
+    if (stWaitEligible) {
+      if (stHelperConfirmed) {
+        A.stNoHelperSince = 0;
+        if (!A.stIdleSince) A.stIdleSince = now;
+        else if (now - A.stIdleSince > devTiming.stIdleMs) {
+          A.stSoftSkipCount = (A.stSoftSkipCount | 0) + 1;
+          var stSkipMin = (A.stSoftSkipCount >= 2) ? 18 : 8;
+          A.cool.st_soft_skip = now + stSkipMin * 60000;
+          A.stIdleSince = 0;
+          note('Sát Thủ chưa gọi được sau ' + Math.round(devTiming.stIdleMs / 1000) + 's (có thể đang hồi/lag) -> tạm bỏ qua ' + stSkipMin + 'p rồi quét lại (không khóa cả ngày)');
+        }
+      } else {
+        A.stIdleSince = 0;
+        if (!A.stNoHelperSince) A.stNoHelperSince = now;
+        else if (now - A.stNoHelperSince > (devTiming.stIdleMs + 20000)) {
+          A.stSoftSkipCount = (A.stSoftSkipCount | 0) + 1;
+          var stNoHelperSkipMin = (A.stSoftSkipCount >= 2) ? 18 : 8;
+          A.cool.st_soft_skip = now + stNoHelperSkipMin * 60000;
+          A.stNoHelperSince = 0;
+          note('Sát Thủ chưa bật Trợ thủ hoặc đang hồi sau ' + Math.round((devTiming.stIdleMs + 20000) / 1000) + 's -> tạm bỏ qua ' + stNoHelperSkipMin + 'p để chuyển tiếp hoạt động');
+        }
+      }
+    } else {
+      A.stIdleSince = 0;
+      A.stNoHelperSince = 0;
+    }
+
+    var afterTowerActive = afterTowerSelected && dailyDone && !towerDone;
+    var postTowerFarmActive = postTowerActiveNow && !postTowerStCon;
+    var afterFarmActive = (!forceOnlyTower && !!(A.cfg.afterDailyEnabled && !afterTowerSelected && (A.cfg.afterDailyFarm || A.cfg.farmMap)) && dailyDone) || postTowerFarmActive;
     var towerModeLabel = (A.cfg.thapAfterMode === 'ORBIT') ? 'Xa em ra' : 'Binh thuong';
 
-    if (forceOnlyTower && justSaved && ready('only_tower_note', 8000)) {
+    if (forceOnlyTower && !towerDone && justSaved && ready('only_tower_note', 8000)) {
       var rOnly = resolveOrbitStyle();
       var styleDesc = rOnly.style ? (' · ' + (rOnly.skill || rOnly.sect || 'Tu nhan dien') + ' -> ' + (rOnly.style === 'melee' ? 'Danh gan 90' : 'Danh xa 400')) : '';
       note('Che do Chi Leo Thap (' + towerModeLabel + styleDesc + ') · Dung tu uong buff');
+    } else if (postTowerActiveNow && justSaved && ready('post_tower_note', 8000)) {
+      note(postTowerStCon
+        ? ('Het 1000 tang thap -> Boss Sat Thu (' + (postStInfo.max > 0 ? ('toi da ' + postStInfo.max + ' LB') : 'dung het LB') + ') -> Luyen Cong (' + (A.cfg.farmMap || 'Mac Bac') + ')')
+        : ('Het 1000 tang thap -> Luyen Cong (' + (A.cfg.farmMap || 'Mac Bac') + ')'));
     } else if (afterFarmActive && justSaved && ready('after_daily_ok_note', 8000)) {
       note('Da xong hoat dong -> chuyen Luyen Cong' + (A.cfg.farmMap ? (' (' + A.cfg.farmMap + ')') : ''));
     } else if (afterTowerActive && justSaved && ready('after_daily_ok_note', 8000)) {
@@ -8083,7 +8178,7 @@ class GameAutoPilot(
     // Thu tu: Neu Chi Leo Thap -> 'tower'.
     // Nguoc lai: (1) Da Tau -> (2) Sat Thu / PLD -> (3) Pho Ban -> (4) Thong Thien Thap (TBK) -> (5) Luyen Cong hoac Leo Thap
     var want = forceOnlyTower
-      ? 'tower'
+      ? (!towerDone ? 'tower' : (postTowerStCon ? 'quest' : 'farm'))
       : (dtCon
           ? 'quest'
           : ((stCon || pldCon)
@@ -8092,9 +8187,11 @@ class GameAutoPilot(
                   ? 'dg'
                   : (tbkCon
                       ? 'tbk'
-                      : (afterFarmActive
-                          ? 'farm'
-                          : (afterTowerActive ? 'tower' : null))))));
+                      : (afterTowerActive
+                          ? 'tower'
+                          : (postTowerStCon
+                              ? 'quest'
+                              : (afterFarmActive ? 'farm' : null)))))));
     var prev = prevGet();
 
     if (want === 'tower' && (inTowerRightNow || mode === 'tower')) {
@@ -8163,6 +8260,9 @@ class GameAutoPilot(
       var domModeTower = readDomModeFallback();
       if (inTowerRightNow) {
         A.towerStuckDomSince = 0;
+        A.towerRejectCount = 0;
+        A.towerTryAt = 0;
+        delete A.cool.tower_soft_limit;
         var towerSig = 'tower:' + towerModeLabel;
         if (!forceOnlyTower && afterTowerActive && A._lastAfterDailyLogSig !== towerSig) {
           A._lastAfterDailyLogSig = towerSig;
@@ -8171,6 +8271,41 @@ class GameAutoPilot(
         ensureGameAutoOn(false);
         logTowerCombatProfileOnce();
       } else {
+        if (detectTower1000InLiveUi()) {
+          dayAdd('thap1000Done', 1);
+          A.towerRejectCount = 0;
+          A.towerTryAt = 0;
+          towerLockSet(false);
+          try { if (typeof releaseOrbitKeys === 'function') releaseOrbitKeys(); } catch (eRelLim) {}
+          note('Da du 1000 tang thap hom nay -> chuyen che do sau Thap');
+          A.pendingTick = true;
+          return;
+        }
+        if (A.towerTryAt && (now - A.towerTryAt >= 4500)) {
+          A.towerRejectCount = (A.towerRejectCount | 0) + 1;
+          A.towerTryAt = 0;
+          if (A.towerRejectCount >= 2 && ready('tower_probe', 30000)) {
+            var twProbe = await probeTowerInQuestTab();
+            if (twProbe && twProbe.checked && twProbe.exhausted) {
+              dayAdd('thap1000Done', 1);
+              A.towerRejectCount = 0;
+              towerLockSet(false);
+              try { if (typeof releaseOrbitKeys === 'function') releaseOrbitKeys(); } catch (eRelPrb) {}
+              note('Xac minh Thap da het 1000 tang hom nay (' + (twProbe.summary || '1000/1000') + ') -> chuyen che do sau Thap');
+              A.pendingTick = true;
+              return;
+            }
+          }
+          if (A.towerRejectCount >= 3) {
+            A.towerRejectCount = 0;
+            A.cool.tower_soft_limit = now + 10 * 60000;
+            towerLockSet(false);
+            try { if (typeof releaseOrbitKeys === 'function') releaseOrbitKeys(); } catch (eRelSoft) {}
+            note('Khong vao lai duoc Thap sau 3 lan (co the du 1000 tang) -> tam chuyen hoat dong sau Thap 10p');
+            A.pendingTick = true;
+            return;
+          }
+        }
         if (!justSaved && (!ranh() || !ready('mode_tower', 4500))) return;
         A.cool.mode_tower = Date.now() + 4500;
         if (domModeTower === 'tower') {
@@ -8180,6 +8315,7 @@ class GameAutoPilot(
             await switchMode('farm');
             await sleep(320);
             if (await switchMode('tower')) {
+              A.towerTryAt = Date.now();
               A._lastAfterDailyLogSig = 'tower:' + towerModeLabel;
               note((forceOnlyTower ? 'Chi Leo Thap: ' : 'Xong hoat dong -> ') + 'Vao lai Leo Thap (' + towerModeLabel + ')');
               logTowerCombatProfileOnce();
@@ -8188,6 +8324,7 @@ class GameAutoPilot(
         } else {
           A.towerStuckDomSince = 0;
           if (await switchMode('tower')) {
+            A.towerTryAt = Date.now();
             A._lastAfterDailyLogSig = 'tower:' + towerModeLabel;
             note((forceOnlyTower ? 'Chi Leo Thap: ' : 'Xong hoat dong -> ') + 'Chuyen Leo Thap (' + towerModeLabel + ')');
             logTowerCombatProfileOnce();
@@ -8216,7 +8353,7 @@ class GameAutoPilot(
           A._lastAfterDailyLogSig = '';
           note(want === 'dg'
             ? 'Chuyen Pho Ban (con luot)'
-            : ('Chuyen Nhiem Vu (' + (dtCon ? ('Da Tau ' + dtToday + '/' + dtMax) : (stCon ? 'Sat Thu' : 'Phong Lang Do')) + ')'));
+            : ('Chuyen Nhiem Vu (' + (dtCon ? ('Da Tau ' + dtToday + '/' + dtMax) : (postTowerStCon ? 'Boss Sat Thu (sau Thap)' : (stCon ? 'Sat Thu' : 'Phong Lang Do'))) + ')'));
         }
       }
     } else if (want && mode === want) {
@@ -8249,6 +8386,18 @@ class GameAutoPilot(
     if (!I) return;
     try {
       if (I.khan === true) dayAdd('khanDone', 1);
+      if (!I._fallback) {
+        if (isTowerApiExhausted(I)) dayAdd('thap1000Done', 1);
+        if (typeof A.stLastLb === 'number' && (I.lb | 0) < A.stLastLb && (I.lb | 0) >= 0) {
+          var lbDelta = A.stLastLb - (I.lb | 0);
+          if (lbDelta >= 1 && lbDelta <= 10) {
+            A._stLastSpentAt = Date.now();
+            if (isPostTowerStActiveNow(I)) dayAdd('stThapUsed', lbDelta);
+            else dayAdd('stDailyUsed', lbDelta);
+          }
+        }
+        A.stLastLb = (I.lb | 0);
+      }
       if (!I._fallback && (I.ldtMax | 0) > 0) {
         if ((I.ldtMua | 0) >= (I.ldtMax | 0)) dayAdd('ldtMuaDone', 1);
         else if (dayGet('ldtMuaDone') > 0) dayClear('ldtMuaDone');
@@ -8521,7 +8670,7 @@ class GameAutoPilot(
       if (!inBusyZone && A.cfg.on && (A.cfgSeq | 0) === runSeq) {
         var prevBangPd = dayGet('bangPd');
         var prevBangLb = dayGet('bangLbdt');
-        var modalTasks = A.cfg.thapNeDon ? [
+        var modalTasks = (A.cfg.thapNeDon && !isTowerDailyDoneForRun(Ipre)) ? [
           [khan, 'khan'],
           [muaVaDungTinVatThienBaoKho, 'bangHoi'],
           [muaTheGiaoDich, 'theGd'],
@@ -8568,14 +8717,20 @@ class GameAutoPilot(
         var dtRemZeroA = (typeof dtA.con === 'number' && dtA.con <= 0);
         var dtSkipA = !!(A.cool.dt_stall_skip && nowAfter < A.cool.dt_stall_skip) || !!(A.dtLastProgressAt > 0 && (nowAfter - A.dtLastProgressAt > 30 * 60000));
         var dtDoneA = dtSkipA || dtRemZeroA || !(A.cfg.dt && lvA >= 20 && !dtA.du && !Iafter._fallback && ((dtA.today | 0) < ((dtA.max | 0) > 0 ? (dtA.max | 0) : 200) || ((Iafter.ldt | 0) > 0 && (dtA.con | 0) > 0)));
-        var stDoneA = stXong() || !!(A.cool.st_soft_skip && nowAfter < A.cool.st_soft_skip) || !!(Iafter.stDu || Iafter.satDu || (typeof Iafter.stCon === 'number' && Iafter.stCon <= 0) || (typeof Iafter.satCon === 'number' && Iafter.satCon <= 0)) || !(A.cfg.st && lvA >= 20 && (Iafter.lb | 0) > 0);
+        var stCapA = A.cfg.stUseMax | 0;
+        var stQuotaHitA = (stCapA > 0 && dayGet('stDailyUsed') >= stCapA);
+        var stDoneA = stQuotaHitA || stXong() || !!(A.cool.st_soft_skip && nowAfter < A.cool.st_soft_skip) || !!(Iafter.stDu || Iafter.satDu || (typeof Iafter.stCon === 'number' && Iafter.stCon <= 0) || (typeof Iafter.satCon === 'number' && Iafter.satCon <= 0)) || !(A.cfg.st && lvA >= 20 && (Iafter.lb | 0) > 0);
         var pbDoneA = pbXong() || !!(A.cool.pb_soft_skip && nowAfter < A.cool.pb_soft_skip) || getPbApiRem(Iafter).hasZero || !A.cfg.pb;
         var pldOpenA = (typeof Iafter.pldOpen === 'boolean') ? Iafter.pldOpen : true;
         var pldDoneA = !((Iafter.pldCon > 0) && pldOpenA && !(A.cool.pld_skip && nowAfter < A.cool.pld_skip));
         var tbkDoneA = !(A.cfg.tbk && !tbkXong() && !(A.cool.tbk_skip_err && nowAfter < A.cool.tbk_skip_err));
         var curM = readDomModeFallback() || Iafter.mode || 'farm';
-        if (!A.cfg.thapNeDon && !Iafter._fallback && A.cfg.afterDailyEnabled && !A.cfg.thap && (A.cfg.afterDailyFarm || A.cfg.farmMap) &&
-            A.cfg.farmMap && dtDoneA && stDoneA && pbDoneA && pldDoneA && tbkDoneA &&
+        var towerDoneA = isTowerDailyDoneForRun(Iafter);
+        var postInfoA = getPostTowerStQuotaInfo(Iafter);
+        var postStDoneA = !(postInfoA.enabled && postInfoA.rem > 0 && lvA >= 20 && ((Iafter.lb | 0) > 0 || !!Iafter.sat) && !stXong() && !(A.cool.st_soft_skip && nowAfter < A.cool.st_soft_skip));
+        var allowAfterDailyFarmA = !A.cfg.thapNeDon && A.cfg.afterDailyEnabled && !A.cfg.thap && (A.cfg.afterDailyFarm || A.cfg.farmMap) && dtDoneA && stDoneA && pbDoneA && pldDoneA && tbkDoneA;
+        var allowPostTowerFarmA = towerDoneA && postStDoneA && (A.cfg.thapNeDon || (A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm && dtDoneA && stDoneA && pbDoneA && pldDoneA && tbkDoneA));
+        if (!Iafter._fallback && A.cfg.farmMap && (allowAfterDailyFarmA || allowPostTowerFarmA) &&
             curM === 'farm' && !Iafter.dg && !Iafter.tower && !Iafter.sat && !Iafter.dead && !isInTowerNow() && !isInTbkNow() &&
             !isAlreadyOnTrainingMap(Iafter, A.cfg.farmMap)) {
           await selectTrainingMap(Iafter, A.cfg.farmMap);
@@ -9462,6 +9617,201 @@ class GameAutoPilot(
     } catch (eTbkNow) {}
     return false;
   }
+  function isTowerApiExhausted(I) {
+    if (!I || I._fallback) return false;
+    if (I.thapHet === true || I.towerHet === true || I.towerDu === true) return true;
+    if (typeof I.towerCon === 'number' && I.towerCon <= 0) return true;
+    if (typeof I.thapCon === 'number' && I.thapCon <= 0) return true;
+    if (typeof I.towerToday === 'number' && typeof I.towerMax === 'number' && I.towerMax > 0 && I.towerToday >= I.towerMax) return true;
+    return false;
+  }
+
+  function isTowerDailyDoneNow(I) {
+    if (dayGet('thap1000Done') > 0) return true;
+    if (isTowerApiExhausted(I)) {
+      dayAdd('thap1000Done', 1);
+      return true;
+    }
+    return false;
+  }
+
+  function isTowerDailyDoneForRun(I) {
+    if (isTowerDailyDoneNow(I)) return true;
+    if (A.cool && A.cool.tower_soft_limit && Date.now() < A.cool.tower_soft_limit) return true;
+    return false;
+  }
+
+  function getPostTowerStQuotaInfo(I) {
+    var action = A.cfg.thapNeDon
+      ? (A.cfg.onlyTowerHetAction || 'FARM')
+      : ((A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm) ? (A.cfg.afterTowerHetAction || 'FARM') : 'FARM');
+    var maxUse = A.cfg.thapNeDon ? (A.cfg.onlyTowerStMax | 0) : (A.cfg.afterTowerStMax | 0);
+    var used = dayGet('stThapUsed');
+    var rem = (maxUse > 0) ? Math.max(0, maxUse - used) : 9999;
+    return {
+      enabled: (action === 'SAT_THU'),
+      max: maxUse,
+      used: used,
+      rem: rem
+    };
+  }
+
+  function isPostTowerStActiveNow(I) {
+    if (!I || I._fallback) return false;
+    if (!isTowerDailyDoneForRun(I)) return false;
+    if (!A.cfg.thapNeDon && !(A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm)) return false;
+    var pInfo = getPostTowerStQuotaInfo(I);
+    if (!pInfo.enabled || pInfo.rem <= 0) return false;
+    if ((I.lvl | 0) < 20 || stXong()) return false;
+    var stHetApi = !!(I.stDu || I.satDu || (typeof I.stCon === 'number' && I.stCon <= 0) || (typeof I.satCon === 'number' && I.satCon <= 0));
+    if (stHetApi) return false;
+    return ((I.lb | 0) > 0 || !!I.sat);
+  }
+
+  function isTower1000LimitText(rawTxt) {
+    var na = noAccent(rawTxt || '').replace(/\s+/g, ' ').trim();
+    if (!na) return false;
+    if (/\b1[.,]?000\s*\/\s*1[.,]?000\b/.test(na) && (na.indexOf('tang') >= 0 || na.indexOf('thap') >= 0)) return true;
+    if (/\b(1000|1[.,]000)\s*tang\b/.test(na) &&
+        (na.indexOf('du ') >= 0 || na.indexOf('dat ') >= 0 || na.indexOf('het') >= 0 ||
+         na.indexOf('gioi han') >= 0 || na.indexOf('toi da') >= 0 || na.indexOf('khong the') >= 0 ||
+         na.indexOf('ngay mai') >= 0 || na.indexOf('hom nay') >= 0)) {
+      return true;
+    }
+    if ((na.indexOf('thap') >= 0 || na.indexOf('leo thap') >= 0) &&
+        (na.indexOf('het luot hom nay') >= 0 || na.indexOf('het tang hom nay') >= 0 || na.indexOf('da dat gioi han') >= 0)) {
+      return true;
+    }
+    return false;
+  }
+
+  function detectTower1000InLiveUi() {
+    try {
+      var directNodes = document.querySelectorAll('.card.modec, #toast, #stageLbl');
+      for (var di = 0; di < directNodes.length; di++) {
+        var el = directNodes[di];
+        if (!el || !isVis(el)) continue;
+        if (isTower1000LimitText(el.textContent || '')) return true;
+      }
+      var chatNodes = document.querySelectorAll('#chatLines li, #chatLines div, #u20lines li, #u20lines div, #logBox div, #u20log div');
+      var start = Math.max(0, chatNodes.length - 12);
+      for (var ci = chatNodes.length - 1; ci >= start; ci--) {
+        if (isTower1000LimitText(chatNodes[ci].textContent || '')) return true;
+      }
+    } catch (eTwLive) {}
+    return false;
+  }
+
+  async function probeTowerInQuestTab() {
+    var failOut = { checked: false, exhausted: false, summary: '' };
+    if (!await ensureHiddenModalReady()) return failOut;
+
+    var isShown = function (el) { return isDomUsable(el); };
+    var getQuestRoot = function () {
+      var md = document.getElementById('modal');
+      if (md && !md.classList.contains('hidden')) return document.getElementById('mBody') || md;
+      var pIds = ['t-quest', 'p-quest', 'questPane', 'questTab', 'nvPane'];
+      for (var pi = 0; pi < pIds.length; pi++) {
+        var pe = document.getElementById(pIds[pi]);
+        if (pe && isShown(pe)) return pe;
+      }
+      return null;
+    };
+    var findTowerActBtn = function (root) {
+      if (!root) return null;
+      var direct = root.querySelector('#actTabs [data-a="tower"], [data-act="tower"], [data-a="tower"]');
+      if (direct && isShown(direct)) return direct;
+      var els = root.querySelectorAll('button, [role="tab"], [role="button"], .tab, .qtab, li, a');
+      for (var i = 0; i < Math.min(els.length, 240); i++) {
+        var el = els[i];
+        if (!el || !isShown(el) || el.id === 'vlmAuto' || el.id === 'mswBtn') continue;
+        var lbl = cleanUiLabel(el.textContent || '');
+        if (lbl === 'thap' || lbl === 'leo thap') return el;
+      }
+      return null;
+    };
+
+    var prevTabBtn = document.querySelector('#tabs .on, #tabs .active, #tabs [aria-selected="true"], #u20bar .on, #u20bar .active');
+    var wasU20WinOpen = !!(document.body && document.body.classList && document.body.classList.contains('u20win'));
+    var openedMoreBtnTw = null;
+    var actBtnEl = document.getElementById('actBtn');
+    var qBtn = (actBtnEl && isShown(actBtnEl) && !actBtnEl.disabled) ? actBtnEl : findGameNavButton('quest');
+
+    lockModal(12000);
+    stealthObj().enter();
+    try {
+      var root = getQuestRoot();
+      if (!root) {
+        if (!qBtn) {
+          var mbTw = findMoreNavButton();
+          if (mbTw) {
+            openedMoreBtnTw = mbTw;
+            try { mbTw.click(); } catch (eMb0) {}
+            await sleep(240);
+            qBtn = findGameNavButton('quest');
+          }
+        }
+        if (!qBtn) return failOut;
+        try { qBtn.click(); } catch (eQ0) { try { dispatchRealUiClick(qBtn); } catch (eQ1) {} }
+        var wEnd = Date.now() + getCloudSafeDomTiming().modalOpenWaitMs;
+        while (Date.now() < wEnd) {
+          await sleep(120);
+          root = getQuestRoot();
+          if (root) {
+            try { stealthObj().hideNode(root); } catch (eH) {}
+            break;
+          }
+        }
+      }
+      if (!root) return failOut;
+
+      var twTab = findTowerActBtn(root);
+      if (!twTab) {
+        var actSub = root.querySelector('[data-qt="act"]');
+        if (actSub && isShown(actSub) && !actSub.disabled) {
+          try { actSub.click(); } catch (eAct0) { try { dispatchRealUiClick(actSub); } catch (eAct1) {} }
+          await sleep(220);
+          root = getQuestRoot() || root;
+          twTab = findTowerActBtn(root);
+        }
+      }
+      if (twTab) {
+        try { twTab.click(); } catch (eTw0) { try { dispatchRealUiClick(twTab); } catch (eTw1) {} }
+        await sleep(360);
+        root = getQuestRoot() || root;
+      }
+
+      var rawTxt = noAccent(root.textContent || '').replace(/\s+/g, ' ').trim();
+      var gTower = root.querySelector('#gTower');
+      var hasLimText = isTower1000LimitText(rawTxt);
+      var btnDis = !!(gTower && gTower.disabled && (rawTxt.indexOf('thap') >= 0 || hasLimText));
+      if (hasLimText || btnDis) {
+        return { checked: true, exhausted: true, summary: hasLimText ? '1000 tang/ngay' : 'nut Vao Thap bi khoa' };
+      }
+      if (gTower && !gTower.disabled) {
+        return { checked: true, exhausted: false, summary: 'con luot leo thap' };
+      }
+      return failOut;
+    } finally {
+      var mdNow = document.getElementById('modal');
+      if (mdNow && !mdNow.classList.contains('hidden')) {
+        await closeModalCleanly(mdNow);
+      }
+      var isU20After = !!(document.body && document.body.classList && document.body.classList.contains('u20'));
+      if (isU20After && !wasU20WinOpen) {
+        var wx = document.getElementById('u20wx');
+        if (wx) { try { wx.click(); } catch (eWx) {} }
+      } else if (prevTabBtn && prevTabBtn.isConnected) {
+        try { prevTabBtn.click(); } catch (ePr) {}
+      }
+      if (openedMoreBtnTw && openedMoreBtnTw.isConnected) {
+        try { openedMoreBtnTw.click(); } catch (eMc) {}
+      }
+      stealthObj().leave();
+      unlockModal();
+    }
+  }
+
   function isInTowerNow() {
     try {
       if (isInTbkNow()) return false;
@@ -9495,6 +9845,7 @@ class GameAutoPilot(
   function isTowerOrbitEnabled() {
     if (!A.cfg.on) return false;
     if (A.cfg.thapAfterMode !== 'ORBIT') return false;
+    if (isTowerDailyDoneForRun(A.info)) return false;
     if (A.cfg.thapNeDon) return true;
     return !!(A.cfg.afterDailyEnabled && A.cfg.thap && !A.cfg.afterDailyFarm);
   }
