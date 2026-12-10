@@ -150,7 +150,7 @@ data class AutoConfig(
         o.put("afterTowerStMax", afterTowerStMax)
 
         val arr = org.json.JSONArray()
-        doiNguyenLieu.forEach { arr.put(it) }
+        orderedDoiNguyenLieu(doiNguyenLieu).forEach { arr.put(it) }
         o.put("doiNguyenLieu", arr)
 
         return o
@@ -193,6 +193,38 @@ data class AutoConfig(
                 THAP_MODE_ORBIT -> THAP_MODE_ORBIT
                 else -> THAP_MODE_NORMAL
             }
+        }
+
+        val DOI_NGUYEN_LIEU_PRIORITY: List<String> = listOf(
+            "Đại Hồng Bao",
+            "Hồng Bao",
+            "Tiên Thảo Lộ Đặc Biệt",
+            "Tiên Thảo Lộ",
+            "Quế Hoa Tửu"
+        )
+
+        fun isDaiHongBaoItem(raw: String?): Boolean {
+            val clean = java.text.Normalizer.normalize((raw ?: "").lowercase().trim(), java.text.Normalizer.Form.NFD)
+                .replace(Regex("[\\p{InCombiningDiacriticalMarks}]"), "")
+                .replace('đ', 'd')
+                .replace(Regex("\\s+"), " ")
+            return clean == "dai hong bao" || clean.contains("dai hong bao")
+        }
+
+        fun orderedDoiNguyenLieu(items: Collection<String>): List<String> {
+            return items
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .sortedWith(
+                    compareBy<String>(
+                        { if (isDaiHongBaoItem(it)) 0 else 1 },
+                        {
+                            val idx = DOI_NGUYEN_LIEU_PRIORITY.indexOf(it)
+                            if (idx >= 0) idx + 1 else DOI_NGUYEN_LIEU_PRIORITY.size + 1
+                        }
+                    )
+                )
         }
 
         val ALL_TRAINING_MAPS: List<TrainingMapOption> = listOf(
@@ -461,7 +493,7 @@ data class AutoConfig(
                 tbkTinVat = o.optBoolean("tbkTinVat", DEF.tbkTinVat),
                 bangLbdt = o.optBoolean("bangLbdt", DEF.bangLbdt),
                 bangPd = o.optBoolean("bangPd", DEF.bangPd),
-                doiNguyenLieu = nguyenLieuSet,
+                doiNguyenLieu = LinkedHashSet(orderedDoiNguyenLieu(nguyenLieuSet)),
                 tbk = parsedTbk,
                 stUseMax = clamp(o.optInt("stUseMax", DEF.stUseMax), ST_USE_MAX),
                 onlyTowerHetAction = normalizeThapHetAction(o.optString("onlyTowerHetAction", DEF.onlyTowerHetAction)),
@@ -487,7 +519,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 24L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-107"
+        const val SCRIPT_VER = "vlmauto-108"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -4275,7 +4307,21 @@ class GameAutoPilot(
   }
 
   async function doiNguyenLieuThua(I) {
-    var items = A.cfg.doiNguyenLieu || [];
+    var isDaiHongBao = function (name) {
+      var lbl = cleanUiLabel(name || '');
+      return lbl === 'dai hong bao' || lbl.indexOf('dai hong bao') >= 0;
+    };
+    var rawItems = Array.isArray(A.cfg.doiNguyenLieu) ? A.cfg.doiNguyenLieu : [];
+    var items = [];
+    var seenEv = {};
+    for (var ri = 0; ri < rawItems.length; ri++) {
+      var rawName = String(rawItems[ri] || '').trim();
+      var rawKey = cleanUiLabel(rawName);
+      if (!rawName || seenEv[rawKey]) continue;
+      seenEv[rawKey] = true;
+      if (isDaiHongBao(rawName)) items.unshift(rawName);
+      else items.push(rawName);
+    }
     if (items.length === 0 || dayGet('evAllDone') > 0) return;
 
     var canChay = function () {
@@ -4434,6 +4480,7 @@ class GameAutoPilot(
 
       var evSeen = 0;
       var evAllMax = true;
+      var blockedByDaiHongBao = false;
       for (var q = 0; q < items.length; q++) {
         var ten = items[q];
         if (!canChay()) break;
@@ -4485,15 +4532,25 @@ class GameAutoPilot(
         }
         var dAfter = dem(nutTheoTen(ten));
         if (dAfter !== null) {
+          if (isDaiHongBao(ten)) daySet('evDhb', dAfter.n);
+          else if (cleanUiLabel(ten) === 'hong bao') daySet('evHb', dAfter.n);
           evSeen++;
           if (dAfter.n < dAfter.mx) evAllMax = false;
         } else {
           evAllMax = false;
         }
+        if (isDaiHongBao(ten) && dAfter !== null && dAfter.n < dAfter.mx) {
+          evAllMax = false;
+          blockedByDaiHongBao = true;
+          note('[SuKien] Uu tien giu nguyen lieu doi du Dai Hong Bao (' + dAfter.n + '/' + dAfter.mx + ') truoc khi doi loai khac');
+          break;
+        }
       }
       if (evSeen === items.length && evAllMax) {
         dayAdd('evAllDone', 1);
         note('[SuKien] Da doi du 100% cac muc da chon hom nay -> bo qua toi 00:00');
+      } else if (blockedByDaiHongBao) {
+        A.cool.evHongBao = Date.now() + 3 * 60000;
       } else if (evSeen > 0) {
         A.cool.evHongBao = Date.now() + 8 * 60000;
       }

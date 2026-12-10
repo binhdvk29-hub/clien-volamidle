@@ -627,4 +627,16 @@ class ExampleRobolectricTest {
     assertEquals("SAT_THU", serialized.optString("afterTowerHetAction"))
     assertEquals(5, serialized.optInt("afterTowerStMax"))
   }
+
+  @Test
+  fun `autoConfig roundTrips doiNguyenLieu with Dai Hong Bao prioritized first via JSON`() {
+    val rawJson = """{"on":true,"doiNguyenLieu":["Quế Hoa Tửu","Hồng Bao","Đại Hồng Bao","Tiên Thảo Lộ"]}"""
+    val cfg = AutoConfig.fromJson(rawJson)
+    assertEquals("Đại Hồng Bao", cfg.doiNguyenLieu.first())
+
+    val arr = cfg.toJson().getJSONArray("doiNguyenLieu")
+    assertEquals(4, arr.length())
+    assertEquals("Đại Hồng Bao", arr.getString(0))
+    assertEquals("Hồng Bao", arr.getString(1))
+  }
 }

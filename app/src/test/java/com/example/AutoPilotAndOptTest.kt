@@ -274,7 +274,7 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("switchMode"))
         assertTrue(script.contains("prevKey"))
         assertTrue(script.contains("var VER = '" + GameAutoPilot.SCRIPT_VER + "';"))
-        assertEquals("vlmauto-107", GameAutoPilot.SCRIPT_VER)
+        assertEquals("vlmauto-108", GameAutoPilot.SCRIPT_VER)
         assertTrue(script.contains("'ctrlBtn'"))
         assertTrue(script.contains("tu dieu khien"))
         assertTrue(script.contains("[data-u=\"quest\"]"))
@@ -630,5 +630,32 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("var modalTasks = (A.cfg.thapNeDon && !isTowerDailyDoneForRun(Ipre)) ? ["))
         assertTrue(script.contains("var allowPostTowerFarmA = towerDoneA && postStDoneA"))
         assertTrue(script.contains("if (isTowerDailyDoneForRun(A.info)) return false;"))
+    }
+
+    @Test
+    fun doiNguyenLieuThua_prioritizesDaiHongBaoBeforeOtherItems() {
+        assertTrue(com.example.webview.AutoConfig.isDaiHongBaoItem("Đại Hồng Bao"))
+        assertFalse(com.example.webview.AutoConfig.isDaiHongBaoItem("Hồng Bao"))
+
+        val ordered = com.example.webview.AutoConfig.orderedDoiNguyenLieu(
+            listOf("Quế Hoa Tửu", "Hồng Bao", "Đại Hồng Bao", "Tiên Thảo Lộ")
+        )
+        assertEquals("Đại Hồng Bao", ordered.first())
+
+        val inputJson = """{"on":true,"doiNguyenLieu":["Hồng Bao","Quế Hoa Tửu","Đại Hồng Bao"]}"""
+        val pilot = GameAutoPilot(
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            tabCount = { 1 },
+            initialConfigJsonForTab = { null },
+            webViewAt = { null },
+            isTabActive = { false },
+            isSystemRunning = { true }
+        )
+        val script = pilot.buildAutoScript(0, inputJson, 0L, immediate = true)
+        assertTrue(script.contains("var isDaiHongBao = function (name)"))
+        assertTrue(script.contains("var blockedByDaiHongBao = false;"))
+        assertTrue(script.contains("if (isDaiHongBao(ten) && dAfter !== null && dAfter.n < dAfter.mx)"))
+        assertTrue(script.contains("else if (blockedByDaiHongBao)"))
+        assertTrue(script.contains("A.cool.evHongBao = Date.now() + 3 * 60000;"))
     }
 }

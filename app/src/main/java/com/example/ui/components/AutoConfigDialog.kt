@@ -571,7 +571,7 @@ fun AutoConfigDialog(
 
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Tự động đổi nguyên liệu thừa ở Sự kiện / Tri Ân (dừng khi hết lượt):",
+                        text = "Tự động đổi nguyên liệu thừa ở Sự kiện / Tri Ân (ưu tiên đổi Đại Hồng Bao trước, dừng khi hết lượt):",
                         color = Color(0xFFE6C67A),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -591,7 +591,7 @@ fun AutoConfigDialog(
                         AutoCheckRow("  ▫ Đổi $item", isChecked) { checked ->
                             val current = draft.doiNguyenLieu.toMutableSet()
                             if (checked) current.add(item) else current.remove(item)
-                            draft = draft.copy(doiNguyenLieu = current)
+                            draft = draft.copy(doiNguyenLieu = LinkedHashSet(AutoConfig.orderedDoiNguyenLieu(current)))
                         }
                     }
                     Spacer(modifier = Modifier.height(4.dp))
