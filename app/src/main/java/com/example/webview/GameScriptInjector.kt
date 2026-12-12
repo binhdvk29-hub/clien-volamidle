@@ -351,6 +351,18 @@ object GameScriptInjector {
                     return !!((u && isVisible(u)) || (p && isVisible(p)));
                 }
 
+                function serverSelectVisible() {
+                    const sv = byId('svChon');
+                    const ok = byId('svOk');
+                    return !!((sv && isVisible(sv)) || (ok && isVisible(ok)));
+                }
+
+                function h5OverlayVisible() {
+                    const lost = byId('h5lost');
+                    const bt = byId('h5bt');
+                    return !!((lost && isVisible(lost)) || (bt && isVisible(bt)));
+                }
+
                 function gateMenuVisible() {
                     const b = byId('ngStart');
                     return !!(b && isVisible(b));
@@ -362,7 +374,7 @@ object GameScriptInjector {
                 }
 
                 function inGameNow() {
-                    if (gateLoginVisible() || gateMenuVisible() || charSelectVisible()) return false;
+                    if (gateLoginVisible() || serverSelectVisible() || h5OverlayVisible() || gateMenuVisible() || charSelectVisible()) return false;
                     const msw = byId('modeSw');
                     if (msw && !msw.classList.contains('hidden')) return true;
                     const body = document.body;
@@ -478,6 +490,39 @@ object GameScriptInjector {
                         window.AndroidBridge.onGameLog(tabIdx, "Đã chọn nhân vật và ấn [Xác Định] vào game");
                     }
                     return "CLICKED_CHARACTER_SELECT";
+                }
+
+                function tryConfirmServerSelect() {
+                    const sv = byId('svChon');
+                    const ok = byId('svOk');
+                    if ((!sv || !isVisible(sv)) && (!ok || !isVisible(ok))) return null;
+
+                    const svRoot = sv || document;
+                    const activeOn = svRoot.querySelector('[data-sv].on:not(.x)');
+                    if (!activeOn && Date.now() - (window.__lastServerPickTime || 0) >= 1200) {
+                        const firstActive = svRoot.querySelector('[data-sv]:not(.x)');
+                        if (firstActive) {
+                            window.__lastServerPickTime = Date.now();
+                            realClick(firstActive);
+                        }
+                    }
+
+                    if (!ok || !isVisible(ok) || isBtnBusyOrDisabled(ok)) {
+                        return "WAITING_SERVER_SELECT";
+                    }
+                    if (Date.now() - (window.__lastServerOkTime || 0) < 2500) {
+                        return "WAITING_SERVER_SELECT";
+                    }
+
+                    window.__lastServerOkTime = Date.now();
+                    realClick(ok);
+                    if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                        window.AndroidBridge.onGameLog(tabIdx, "Đã chọn máy chủ và ấn [Xác Định] -> Mở khung Đăng Nhập");
+                    }
+                    setTimeout(function() {
+                        try { tryFillAndSubmitLoginModal(); } catch(e) {}
+                    }, 450);
+                    return "CLICKED_SERVER_SELECT";
                 }
 
                 function findBestButtonByText(matcherFn) {
@@ -675,10 +720,59 @@ object GameScriptInjector {
                     return "FILLED_AND_CLICKED_XAC_DINH";
                 }
 
-                const playHereBtn = findBestButtonByText(function(txtNA, rawTxt) {
-                    if (rawTxt === 'Chơi ở đây' || rawTxt === 'Chơi ở tab này' ||
-                        rawTxt.includes('Chơi ở đây') || rawTxt.includes('Chơi ở tab này') ||
-                        rawTxt.includes('Tiếp tục ở đây') || rawTxt.includes('Kết nối lại')) {
+                const ssHereBtn = byId('ssHere');
+                if (ssHereBtn && isVisible(ssHereBtn) && !isBtnBusyOrDisabled(ssHereBtn)) {
+                    if (Date.now() - (window.__lastDialogActionTime || 0) < 2500) {
+                        return "WAITING_LOGIN_RESPONSE";
+                    }
+                    window.__lastDialogActionTime = Date.now();
+                    realClick(ssHereBtn);
+                    if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                        window.AndroidBridge.onGameLog(tabIdx, "⚡ Đã tự động chọn [Chơi ở đây] để tiếp tục chạy game");
+                    }
+                    return "CLICKED_PLAY_HERE";
+                }
+
+                const h5BtEl = byId('h5bt');
+                if (h5BtEl && isVisible(h5BtEl)) {
+                    return "WAITING_MAINTENANCE";
+                }
+
+                const h5LostEl = byId('h5lost');
+                if (h5LostEl && isVisible(h5LostEl)) {
+                    const h5Go = byId('h5lGo');
+                    if (h5Go && isVisible(h5Go) && !isBtnBusyOrDisabled(h5Go)) {
+                        if (Date.now() - (window.__lastH5ReconnectTime || 0) < 10000) {
+                            return "WAITING_H5_RECONNECT";
+                        }
+                        window.__lastH5ReconnectTime = Date.now();
+                        realClick(h5Go);
+                        if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                            window.AndroidBridge.onGameLog(tabIdx, "🔄 Mất kết nối H5 -> Đang ấn [Kết Nối Lại]");
+                        }
+                        return "CLICKED_H5_RECONNECT";
+                    }
+                    return "WAITING_H5_RECONNECT";
+                }
+
+                const utBackBtn = byId('utBack');
+                if (utBackBtn && isVisible(utBackBtn) && !isBtnBusyOrDisabled(utBackBtn)) {
+                    if (Date.now() - (window.__lastDialogActionTime || 0) < 3000) {
+                        return "WAITING_LOGIN_RESPONSE";
+                    }
+                    window.__lastDialogActionTime = Date.now();
+                    realClick(utBackBtn);
+                    if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                        window.AndroidBridge.onGameLog(tabIdx, "⚡ Đang rời Ủy Thác để vào lại game (#utBack)");
+                    }
+                    return "CLICKED_LEAVE_UYTHAC";
+                }
+
+                const playHereBtn = findBestButtonByText(function(txtNA, rawTxt, el) {
+                    if (el && el.closest && el.closest('#h5bt')) return -1;
+                    if (txtNA === 'choi o day' || txtNA === 'choi o tab nay' ||
+                        txtNA.includes('choi o day') || txtNA.includes('choi o tab nay') ||
+                        txtNA.includes('tiep tuc o day') || txtNA.includes('ket noi lai')) {
                         return 100;
                     }
                     return -1;
@@ -711,6 +805,11 @@ object GameScriptInjector {
                         window.AndroidBridge.onGameLog(tabIdx, "Đã nhấn [Tôi Đồng Tình]");
                     }
                     return "CLICKED_AGREE";
+                }
+
+                const serverSelectResult = tryConfirmServerSelect();
+                if (serverSelectResult !== null) {
+                    return serverSelectResult;
                 }
 
                 const loginModalResult = tryFillAndSubmitLoginModal();
@@ -781,11 +880,15 @@ object GameScriptInjector {
                     window.__lastStartBtnTime = Date.now();
                     realClick(startGameBtn);
                     if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
-                        window.AndroidBridge.onGameLog(tabIdx, "Đã nhấn [Bắt Đầu Trò Chơi] -> Mở khung Đăng Nhập");
+                        window.AndroidBridge.onGameLog(tabIdx, "Đã nhấn [Bắt Đầu Trò Chơi] -> Chọn máy chủ / Đăng Nhập");
                     }
                     setTimeout(function() {
-                        try { tryFillAndSubmitLoginModal(); } catch(e) {}
-                    }, 750);
+                        try {
+                            if (!tryConfirmServerSelect()) {
+                                tryFillAndSubmitLoginModal();
+                            }
+                        } catch(e) {}
+                    }, 500);
                     return "CLICKED_BAT_DAU_TRO_CHOI";
                 }
 
@@ -838,6 +941,97 @@ object GameScriptInjector {
                 return "ERROR: " + err.message;
             }
         })($safeUserJson, $safePassJson);
+        """.trimIndent()
+    }
+
+    fun buildRealtimeStateBridgeScript(tabIndex: Int): String {
+        return """
+        (function() {
+            try {
+                const tabIdx = $tabIndex;
+                window.__vlRealtimeTabIdx = tabIdx;
+                if (window.__vlRealtimeBridgeInstalled) return "ALREADY_INSTALLED";
+                window.__vlRealtimeBridgeInstalled = true;
+
+                if (!window.__vlScanSt) {
+                    window.__vlScanSt = { t: 0, st: null };
+                }
+
+                let lastEmitAt = 0;
+                let lastSig = '';
+
+                function vnDayId() {
+                    const v = new Date(Date.now() + 7 * 3600e3 - 1000);
+                    return v.getUTCFullYear() + '-' + (v.getUTCMonth() + 1) + '-' + v.getUTCDate();
+                }
+
+                function readDayStat(who, k, maxVal) {
+                    try {
+                        const key = 'vlm_auto_' + (who ? who + '_' : '') + k;
+                        const o = JSON.parse(localStorage.getItem(key) || 'null');
+                        const n = (o && o.d === vnDayId()) ? (o.n | 0) : 0;
+                        return maxVal > 0 ? (n + '/' + maxVal) : String(n);
+                    } catch(e) {
+                        return '';
+                    }
+                }
+
+                window.addEventListener('message', function(msgEvt) {
+                    try {
+                        if (msgEvt.source !== window) return;
+                        const d = msgEvt.data;
+                        if (!d || d.vlm !== 'st' || !d.st || typeof d.st !== 'object') return;
+                        const st = d.st;
+                        window.__vlScanSt = { t: Date.now(), st: st };
+
+                        if (st.o !== 'game' && st.o !== 'uythac') return;
+                        const charName = String(st.ten || '').replace(/\s+/g, ' ').trim();
+                        if (!charName || charName.toLowerCase() === 'võ lâm idle') return;
+
+                        const now = Date.now();
+                        const dtStr = (st.dt && st.dt.length === 2) ? ('Hôm nay ' + (st.dt[0] | 0) + '/' + (st.dt[1] | 0)) : '';
+                        const lvlStr = (st.cap !== undefined && st.cap !== null && st.cap !== '') ? String(st.cap | 0) : '';
+                        const expStr = (typeof st.xpp === 'number' && isFinite(st.xpp)) ? (st.xpp + '%') : '';
+                        const sectStr = String(st.phaiTen || st.phai || '').trim();
+                        const dhbStr = readDayStat(charName, 'evDhb', 1);
+                        const hbStr = readDayStat(charName, 'evHb', 3);
+                        const hkStr = (function() {
+                            const v = readDayStat(charName, 'bossHkKills', 0);
+                            return v ? (v + '/4 lượt') : '';
+                        })();
+
+                        const sig = [st.o, charName, lvlStr, dtStr, dhbStr, hbStr, hkStr].join('|');
+                        if (sig === lastSig && (now - lastEmitAt) < 8000) return;
+                        if ((now - lastEmitAt) < 2500 && lastSig !== '') return;
+                        lastSig = sig;
+                        lastEmitAt = now;
+
+                        if (window.AndroidBridge && window.AndroidBridge.onGameStateScanned) {
+                            const modeBtn = document.getElementById('mswBtn');
+                            let modeTxt = modeBtn ? String(modeBtn.textContent || '').replace(/\s+/g, ' ').replace(/^Chế\s*Độ\s*:\s*/i, '').replace(/[▴▾]/g, '').trim() : '';
+                            const statusMsg = st.o === 'uythac'
+                                ? '💤 Đang uỷ thác'
+                                : (modeTxt ? ('🟢 ' + modeTxt) : '🟢 Đang chạy ổn định');
+                            window.AndroidBridge.onGameStateScanned(window.__vlRealtimeTabIdx, JSON.stringify({
+                                isOnline: true,
+                                characterName: charName.slice(0, 25),
+                                sect: sectStr,
+                                level: lvlStr,
+                                expPercent: expStr,
+                                daiHongBao: dhbStr,
+                                hongBao: hbStr,
+                                bossHoangKim: hkStr,
+                                daTauQuest: dtStr,
+                                lastStatus: statusMsg
+                            }));
+                        }
+                    } catch(e) {}
+                });
+                return "INSTALLED";
+            } catch(e) {
+                return "ERROR: " + e.message;
+            }
+        })();
         """.trimIndent()
     }
 
@@ -944,7 +1138,7 @@ object GameScriptInjector {
                     });
                 }
                 const stAge = window.__vlScanSt ? (Date.now() - (window.__vlScanSt.t || 0)) : 1e9;
-                const stp = (window.__vlScanSt && stAge < 15000) ? window.__vlScanSt.st : null;
+                const stp = (window.__vlScanSt && stAge < 45000) ? window.__vlScanSt.st : null;
                 const stInGame = !!(stp && stp.o === 'game');
                 const stOutGame = !!(stp && stAge < 5000 && (stp.o === 'dangnhap' || stp.o === 'menu'));
                 const modalEl = document.getElementById('modal');
@@ -972,20 +1166,42 @@ object GameScriptInjector {
                     )
                 );
 
+                const h5BtEl = document.getElementById('h5bt');
+                const h5BtOpen = !!(h5BtEl && isVisible(h5BtEl));
+                const h5LostEl = document.getElementById('h5lost');
+                if (h5LostEl && isVisible(h5LostEl)) {
+                    const h5Go = document.getElementById('h5lGo');
+                    if (h5Go && isVisible(h5Go)) {
+                        const nowRt = Date.now();
+                        let lastRt = 0;
+                        try { lastRt = parseInt(sessionStorage.getItem('__vl_retry_at') || '0', 10) || 0; } catch(eRt) {}
+                        if (nowRt - lastRt >= 15000) {
+                            try { sessionStorage.setItem('__vl_retry_at', String(nowRt)); } catch(eRt2) {}
+                            realClick(h5Go);
+                            if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
+                                window.AndroidBridge.onGameLog(tabIdx, "⚡ Đã tự bấm [Kết Nối Lại] khôi phục phiên H5");
+                            }
+                            return "CLICKED_PLAY_HERE";
+                        }
+                    }
+                }
+
                 for (const el of allElements) {
+                    if (h5BtOpen && el.closest && el.closest('#h5bt')) continue;
                     const txt = (el.textContent || el.innerText || '').replace(/\s+/g, ' ').trim();
                     if (!txt || txt.length > 35) continue;
-                    const isRetryBtn = (txt === 'Thử lại' || txt === 'Kết nối lại' || txt === 'Tải lại');
-                    if (txt === 'Chơi ở đây' || txt === 'Chơi ở tab này' ||
-                        txt.includes('Chơi ở đây') || txt.includes('Chơi ở tab này') ||
-                        txt.includes('Tiếp tục ở đây') || txt.includes('Kết nối lại') ||
+                    const txtNA = noAccent(txt);
+                    const isRetryBtn = (txtNA === 'thu lai' || txtNA === 'ket noi lai' || txtNA === 'tai lai');
+                    if (txtNA === 'choi o day' || txtNA === 'choi o tab nay' ||
+                        txtNA.includes('choi o day') || txtNA.includes('choi o tab nay') ||
+                        txtNA.includes('tiep tuc o day') || txtNA.includes('ket noi lai') ||
                         isRetryBtn) {
                         if (!isVisible(el)) continue;
                         if (isRetryBtn) {
                             const nowRt = Date.now();
                             let lastRt = 0;
                             try { lastRt = parseInt(sessionStorage.getItem('__vl_retry_at') || '0', 10) || 0; } catch(eRt) {}
-                            if (nowRt - lastRt < 25000) continue;
+                            if (nowRt - lastRt < 15000) continue;
                             try { sessionStorage.setItem('__vl_retry_at', String(nowRt)); } catch(eRt2) {}
                         }
                         realClick(el);
@@ -998,9 +1214,11 @@ object GameScriptInjector {
 
                 if (bodyText && (bodyText.includes('Tài khoản đang mở ở nơi khác') || bodyText.includes('đang mở ở máy / tab khác') || bodyNA.includes('mat ket noi') || bodyNA.includes('ket noi bi ngat') || bodyNA.includes('phien het han'))) {
                     for (const el of allElements) {
+                        if (h5BtOpen && el.closest && el.closest('#h5bt')) continue;
                         const txt = (el.textContent || el.innerText || '').replace(/\s+/g, ' ').trim();
                         if (!txt || txt.length > 35) continue;
-                        if (txt.includes('Chơi ở đây') || txt.includes('Chơi ở tab') || txt.includes('Tiếp tục') || txt.includes('Kết nối lại') || txt === 'Thử lại' || txt === 'Đồng ý') {
+                        const txtNA = noAccent(txt);
+                        if (txtNA.includes('choi o day') || txtNA.includes('choi o tab') || txtNA.includes('tiep tuc') || txtNA.includes('ket noi lai') || txtNA === 'thu lai' || txtNA === 'dong y') {
                             if (!isVisible(el)) continue;
                             realClick(el);
                             if (window.AndroidBridge && window.AndroidBridge.onGameLog) {
@@ -1016,8 +1234,10 @@ object GameScriptInjector {
                     return !!(e && isVisible(e));
                 }
                 const gateMarkup = !!(document.getElementById('ngStart') || document.getElementById('ngU') ||
-                                      document.getElementById('ngP') || document.getElementById('csel'));
-                const gateOnScreen = visById('ngStart') || visById('ngU') || visById('ngP') || visById('csel');
+                                      document.getElementById('ngP') || document.getElementById('svChon') ||
+                                      document.getElementById('svOk') || document.getElementById('csel'));
+                const gateOnScreen = visById('ngStart') || visById('ngU') || visById('ngP') ||
+                                     visById('svChon') || visById('svOk') || visById('csel');
 
                 if (gateMarkup) {
                     if (gateOnScreen || stOutGame) {
@@ -1098,6 +1318,23 @@ object GameScriptInjector {
                     if (stp.o === 'uythac') {
                         currentModeText = "💤 Đang uỷ thác";
                     }
+                }
+
+                if (!charName) {
+                    try {
+                        const h5Nv = window.H5 && window.H5.st && window.H5.st.nv;
+                        if (h5Nv) {
+                            const h5Name = cleanText(String(h5Nv.name || ''));
+                            if (h5Name && h5Name.toLowerCase() !== 'võ lâm idle') charName = h5Name.slice(0, 25);
+                            if (!level && h5Nv.lvl !== undefined) level = String(h5Nv.lvl | 0);
+                            if (!sect && typeof h5Nv.fac === 'string') sect = cleanText(h5Nv.fac);
+                        }
+                    } catch(eH5) {}
+                }
+                if (!charName) {
+                    const heroEl = document.getElementById('heroName');
+                    const heroTxt = heroEl ? cleanText(heroEl.textContent || '') : '';
+                    if (heroTxt && heroTxt.toLowerCase() !== 'võ lâm idle') charName = heroTxt.slice(0, 25);
                 }
 
                 if (!level) {
@@ -1208,13 +1445,22 @@ object GameScriptInjector {
                     };
                     const getStat = function(k) {
                         try {
-                            var who = stp && stp.ten ? String(stp.ten) : '';
+                            var who = (stp && stp.ten) ? String(stp.ten) : charName;
                             var key = 'vlm_auto_' + (who ? who + '_' : '') + k;
                             var o = JSON.parse(localStorage.getItem(key) || 'null');
                             var dayRef = (k === 'theGd') ? vnTradeDay() : vnDay();
                             return o && o.d === dayRef ? (o.n | 0) : 0;
                         } catch(e) { return 0; }
                     };
+                    if (!daiHongBao) {
+                        daiHongBao = getStat('evDhb') + '/1';
+                    }
+                    if (!hongBao) {
+                        hongBao = getStat('evHb') + '/3';
+                    }
+                    if (!bossHoangKim) {
+                        bossHoangKim = getStat('bossHkKills') + '/4 lượt';
+                    }
                     let tasks = [];
                     let notDone = [];
                     let theGd = getStat('theGd'); if (theGd > 0) tasks.push('Thẻ GD');
@@ -2551,7 +2797,7 @@ object GameScriptInjector {
             window.__vlmModalLockUntil = 0;
         }
         function isAuthOrProtectedModalOpen() {
-            const ids = ['ngU', 'ngP', 'ngStart', 'ngIn', 'csel', 'csGo', 'sfRe', 'ngRetry'];
+            const ids = ['ngU', 'ngP', 'ngStart', 'ngIn', 'svChon', 'svOk', 'h5lost', 'h5bt', 'csel', 'csGo', 'sfRe', 'ngRetry'];
             for (const id of ids) {
                 const el = document.getElementById(id);
                 if (el && isVis(el)) return true;
@@ -2566,6 +2812,8 @@ object GameScriptInjector {
             return false;
         }
         function isAtLoginOrSelectScreen() {
+            const sv = document.getElementById('svChon');
+            if (sv && isVis(sv)) return 'Tab đang ở màn hình chọn máy chủ';
             const gateIds = ['ngU', 'ngP', 'ngStart', 'ngIn'];
             for (const id of gateIds) {
                 const el = document.getElementById(id);

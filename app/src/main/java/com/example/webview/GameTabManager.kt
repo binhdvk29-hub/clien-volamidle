@@ -568,6 +568,10 @@ class GameTabManager(
                     null
                 )
                 if (url != null && url != "about:blank") {
+                    view?.evaluateJavascript(
+                        GameScriptInjector.buildRealtimeStateBridgeScript(tabIndex),
+                        null
+                    )
                     autoPilot.onTabRestarted(tabIndex)
                 }
 

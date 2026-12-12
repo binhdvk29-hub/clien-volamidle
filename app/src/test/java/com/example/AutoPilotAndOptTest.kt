@@ -274,7 +274,7 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("switchMode"))
         assertTrue(script.contains("prevKey"))
         assertTrue(script.contains("var VER = '" + GameAutoPilot.SCRIPT_VER + "';"))
-        assertEquals("vlmauto-108", GameAutoPilot.SCRIPT_VER)
+        assertEquals("vlmauto-109", GameAutoPilot.SCRIPT_VER)
         assertTrue(script.contains("'ctrlBtn'"))
         assertTrue(script.contains("tu dieu khien"))
         assertTrue(script.contains("[data-u=\"quest\"]"))
@@ -657,5 +657,39 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("if (isDaiHongBao(ten) && dAfter !== null && dAfter.n < dAfter.mx)"))
         assertTrue(script.contains("else if (blockedByDaiHongBao)"))
         assertTrue(script.contains("A.cool.evHongBao = Date.now() + 3 * 60000;"))
+    }
+
+    @Test
+    fun newH5LoginAndRealtimeBridge_handlesSvChonH5LostAndRealtimeState() {
+        val loginScript = GameScriptInjector.buildAutoLoginStepScript(0, "user01", "pass01")
+        assertTrue(loginScript.contains("tryConfirmServerSelect"))
+        assertTrue(loginScript.contains("svChon"))
+        assertTrue(loginScript.contains("svOk"))
+        assertTrue(loginScript.contains("h5bt"))
+        assertTrue(loginScript.contains("h5lost"))
+        assertTrue(loginScript.contains("h5lGo"))
+        assertTrue(loginScript.contains("utBack"))
+
+        val bridgeScript = GameScriptInjector.buildRealtimeStateBridgeScript(0)
+        assertTrue(bridgeScript.contains("__vlRealtimeBridgeInstalled"))
+        assertTrue(bridgeScript.contains("d.vlm !== 'st'"))
+        assertTrue(bridgeScript.contains("onGameStateScanned"))
+
+        val watchdogScript = GameScriptInjector.buildPeriodicWatchdogAndScanScript(0)
+        assertTrue(watchdogScript.contains("svChon"))
+        assertTrue(watchdogScript.contains("heroName"))
+        assertTrue(watchdogScript.contains("evDhb"))
+        assertTrue(watchdogScript.contains("bossHkKills"))
+
+        val pilot = GameAutoPilot(
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            tabCount = { 1 },
+            initialConfigJsonForTab = { null },
+            webViewAt = { null },
+            isTabActive = { false },
+            isSystemRunning = { true }
+        )
+        val autoScript = pilot.buildAutoScript(0, """{"on":true}""", 0L, immediate = true)
+        assertTrue(autoScript.contains("'svChon', 'svOk', 'h5lost', 'h5bt'"))
     }
 }

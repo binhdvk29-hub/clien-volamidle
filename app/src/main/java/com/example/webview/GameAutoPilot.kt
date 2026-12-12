@@ -519,7 +519,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 24L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-108"
+        const val SCRIPT_VER = "vlmauto-109"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -1797,7 +1797,7 @@ class GameAutoPilot(
 
   var isAuthOrProtectedModalOpen = function () {
     try {
-      var authIds = ['ngU', 'ngP', 'ngStart', 'ngIn', 'csel', 'csGo', 'sfRe', 'ngRetry'];
+      var authIds = ['ngU', 'ngP', 'ngStart', 'ngIn', 'svChon', 'svOk', 'h5lost', 'h5bt', 'csel', 'csGo', 'sfRe', 'ngRetry'];
       for (var ai = 0; ai < authIds.length; ai++) {
         var aEl = document.getElementById(authIds[ai]);
         if (aEl && isVis(aEl)) return true;
