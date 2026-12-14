@@ -639,4 +639,12 @@ class ExampleRobolectricTest {
     assertEquals("Đại Hồng Bao", arr.getString(0))
     assertEquals("Hồng Bao", arr.getString(1))
   }
+
+  @Test
+  fun `autoConfig roundTrips weekly boss wb flag safely via JSON`() {
+    assertFalse(AutoConfig.fromJson("""{"on":true}""").wb)
+    val cfg = AutoConfig.fromJson("""{"on":true,"wb":true}""")
+    assertTrue(cfg.wb)
+    assertTrue(cfg.toJson().optBoolean("wb", false))
+  }
 }

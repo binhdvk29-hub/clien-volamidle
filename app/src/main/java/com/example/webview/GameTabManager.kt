@@ -15,6 +15,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.util.UUID
 
 class KeepAliveWebView(context: Context) : WebView(context) {
@@ -326,6 +328,20 @@ class GameTabManager(
         private const val CONSTRAINED_RAM_BYTES = 4L * 1024L * 1024L * 1024L
         private const val MOBILE_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14; Tablet) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 VoLamIdle/1.0"
+        private val TRANSPARENT_PNG = byteArrayOf(
+            0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+            0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
+            0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4.toByte(),
+            0x89.toByte(), 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41,
+            0x54, 0x78, 0x9C.toByte(), 0x63, 0x00, 0x01, 0x00, 0x00,
+            0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4.toByte(), 0x00,
+            0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE.toByte(),
+            0x42, 0x60, 0x82.toByte()
+        )
+        private val EMPTY_BYTES = ByteArray(0)
+        private val BLOCKED_IMG_REGEX = Regex("\\.(png|jpe?g|webp|gif|svg|ico|bmp)(?:\\?|#|$)", RegexOption.IGNORE_CASE)
+        private val BLOCKED_MEDIA_REGEX = Regex("\\.(mp3|wav|ogg|m4a|aac|flac|mp4|webm|woff2?|ttf|otf)(?:\\?|#|$)", RegexOption.IGNORE_CASE)
     }
 
     private fun isLowRamDevice(): Boolean = try {
@@ -499,7 +515,7 @@ class GameTabManager(
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
+            databaseEnabled = false
             useWideViewPort = true
             loadWithOverviewMode = true
             setSupportZoom(false)
@@ -525,6 +541,22 @@ class GameTabManager(
         webView.addJavascriptInterface(AndroidGameBridge(tabIndex), "AndroidBridge")
 
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
+                val url = request?.url?.toString() ?: return null
+                if (!(isHideGameSynced || ultraLightTabs.getOrNull(tabIndex) == true)) return null
+                if (request.isForMainFrame) return null
+                val lower = url.lowercase()
+                if (lower.startsWith("data:") || lower.startsWith("blob:") ||
+                    lower.contains("captcha") || lower.contains("favicon")) return null
+                if (BLOCKED_IMG_REGEX.containsMatchIn(url)) {
+                    return WebResourceResponse("image/png", null, ByteArrayInputStream(TRANSPARENT_PNG))
+                }
+                if (BLOCKED_MEDIA_REGEX.containsMatchIn(url)) {
+                    return WebResourceResponse("application/octet-stream", null, ByteArrayInputStream(EMPTY_BYTES))
+                }
+                return null
+            }
+
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 lastMainFrameError[tabIndex] = null
@@ -1706,9 +1738,12 @@ class GameTabManager(
 
     fun trimMemory(level: Int) {
         mainHandler.post {
+            val shouldGc = level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE
+            if (!shouldGc) return@post
             val gcScript = GameScriptInjector.buildDomGarbageCollectionScript()
             val aggressiveTrim = DeviceProfiler.currentSpec().aggressiveCacheTrimOnCriticalMemory
-            val aggressive = level == ComponentCallbacks2.TRIM_MEMORY_COMPLETE ||
+            val clearWebCache = level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
                 (aggressiveTrim && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
             for (i in webViews.indices) {
                 val wv = webViews[i] ?: continue
@@ -1716,7 +1751,7 @@ class GameTabManager(
                     if (isTabActive[i] && wv.url != null && wv.url != "about:blank") {
                         wv.evaluateJavascript(gcScript, null)
                     }
-                    if (aggressive) {
+                    if (clearWebCache) {
                         wv.clearCache(false)
                     }
                 } catch (_: Exception) {}
@@ -2040,6 +2075,7 @@ class GameTabManager(
                     val daiHb = json.optString("daiHongBao", "").trim()
                     val hb = json.optString("hongBao", "").trim()
                     val bossHk = json.optString("bossHoangKim", "").trim()
+                    val wbSummary = json.optString("wbSummary", "").trim()
                     val daTau = json.optString("daTauQuest", "").trim()
                     val knbInfo = json.optString("knbSummary", "").trim()
                     val actionStatus = json.optString("actionStatus", "").trim()
@@ -2065,6 +2101,7 @@ class GameTabManager(
                         daiHongBao = if (daiHb.isNotBlank()) daiHb else prev.daiHongBao,
                         hongBao = if (hb.isNotBlank()) hb else prev.hongBao,
                         bossHoangKim = if (bossHk.isNotBlank()) bossHk else prev.bossHoangKim,
+                        bossTuan = if (wbSummary.isNotBlank()) wbSummary else prev.bossTuan,
                         daTauQuest = mergedDaTau,
                         lastStatus = nextStatus,
                         lastUpdateEpoch = now

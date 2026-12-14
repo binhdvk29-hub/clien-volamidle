@@ -274,7 +274,7 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("switchMode"))
         assertTrue(script.contains("prevKey"))
         assertTrue(script.contains("var VER = '" + GameAutoPilot.SCRIPT_VER + "';"))
-        assertEquals("vlmauto-109", GameAutoPilot.SCRIPT_VER)
+        assertEquals("vlmauto-110", GameAutoPilot.SCRIPT_VER)
         assertTrue(script.contains("'ctrlBtn'"))
         assertTrue(script.contains("tu dieu khien"))
         assertTrue(script.contains("[data-u=\"quest\"]"))
@@ -691,5 +691,40 @@ class AutoPilotAndOptTest {
         )
         val autoScript = pilot.buildAutoScript(0, """{"on":true}""", 0L, immediate = true)
         assertTrue(autoScript.contains("'svChon', 'svOk', 'h5lost', 'h5bt'"))
+    }
+
+    @Test
+    fun weeklyBossAndH5ServerTruthAndSkiaOptimizations_areSyncedToMainAndroid() {
+        val cfg = AutoConfig(on = true, wb = true)
+        assertTrue(cfg.wb)
+        assertFalse(AutoConfig().wb)
+
+        val pilot = GameAutoPilot(
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            tabCount = { 1 },
+            initialConfigJsonForTab = { null },
+            webViewAt = { null },
+            isTabActive = { false },
+            isSystemRunning = { true }
+        )
+        val script = pilot.buildAutoScript(0, """{"on":true,"wb":true}""", 0L, immediate = true)
+        assertTrue(script.contains("function readServerTruth(I)"))
+        assertTrue(script.contains("function syncServerTruthAux(I)"))
+        assertTrue(script.contains("function readExactTowerSnapshot()"))
+        assertTrue(script.contains("function applyStandardGamePrefsOnce(I)"))
+        assertTrue(script.contains("async function bossTuanAction(I)"))
+        assertTrue(script.contains("wb.claim"))
+        assertTrue(script.contains("wbSummary"))
+        assertTrue(script.contains("wbRank === 'S'"))
+        assertTrue(script.contains("treoMayToiManHinh: false"))
+        assertTrue(script.contains("smartTgd: false"))
+
+        val renderOpt = GameScriptInjector.buildRenderOptimizationScript(true)
+        assertTrue(renderOpt.contains("createLinearGradient"))
+        assertTrue(renderOpt.contains("NOOP_GRAD"))
+        val gcScript = GameScriptInjector.buildDomGarbageCollectionScript()
+        assertTrue(gcScript.contains("#logs"))
+        val rtBridge = GameScriptInjector.buildRealtimeStateBridgeScript(0)
+        assertTrue(rtBridge.contains("h5.twNg"))
     }
 }

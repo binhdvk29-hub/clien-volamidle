@@ -279,7 +279,10 @@ fun SidebarView(
                     }
                     StatRow(label = "🧧 Đại Hồng Bao", value = activeStats.daiHongBao, valueColor = JxCrimsonBright)
                     StatRow(label = "🧧 Hồng Bao", value = activeStats.hongBao, valueColor = Color(0xFFFCA5A5))
-                    StatRow(label = "👹 Boss HK đã hạ", value = activeStats.bossHoangKim, valueColor = JxGoldLight)
+                    StatRow(label = "👹 Boss HK đã hạ", value = activeStats.bossHoangKim, valueColor = JxGoldLight)
+                    if (activeStats.bossTuan.isNotBlank()) {
+                        StatRow(label = "🐉 Boss Tuần", value = activeStats.bossTuan, valueColor = JxAmberBright)
+                    }
                     StatRow(label = "📜 Dã Tẩu", value = activeStats.daTauQuest, valueColor = JxJadeBright)
                     StatRow(label = "💎 KNB", value = knbDisplay, valueColor = JxAzureBright)
                 }

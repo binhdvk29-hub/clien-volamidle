@@ -996,8 +996,23 @@ object GameScriptInjector {
                         const dhbStr = readDayStat(charName, 'evDhb', 1);
                         const hbStr = readDayStat(charName, 'evHb', 3);
                         const hkStr = (function() {
+                            try {
+                                const gb = window.H5 && window.H5.st && window.H5.st.gb;
+                                if (gb && typeof gb.k === 'number') return (gb.k | 0) + '/4 lượt';
+                            } catch (eGb) {}
                             const v = readDayStat(charName, 'bossHkKills', 0);
                             return v ? (v + '/4 lượt') : '';
+                        })();
+                        const thapStr = (function() {
+                            try {
+                                const h5 = window.H5;
+                                const tw = h5 && h5.st && h5.st.tw;
+                                if (tw) {
+                                    const ng = (typeof h5.twNg === 'function') ? (h5.twNg() | 0) : (tw.ng | 0);
+                                    return 'T' + (tw.f | 0) + ' (' + ng + '/1000)';
+                                }
+                            } catch (eTw) {}
+                            return '';
                         })();
 
                         const sig = [st.o, charName, lvlStr, dtStr, dhbStr, hbStr, hkStr].join('|');
@@ -1020,6 +1035,7 @@ object GameScriptInjector {
                                 expPercent: expStr,
                                 daiHongBao: dhbStr,
                                 hongBao: hbStr,
+                                thapRecord: thapStr,
                                 bossHoangKim: hkStr,
                                 daTauQuest: dtStr,
                                 lastStatus: statusMsg
@@ -1322,12 +1338,22 @@ object GameScriptInjector {
 
                 if (!charName) {
                     try {
-                        const h5Nv = window.H5 && window.H5.st && window.H5.st.nv;
+                        const h5 = window.H5;
+                        const h5Nv = h5 && h5.st && h5.st.nv;
                         if (h5Nv) {
                             const h5Name = cleanText(String(h5Nv.name || ''));
                             if (h5Name && h5Name.toLowerCase() !== 'võ lâm idle') charName = h5Name.slice(0, 25);
                             if (!level && h5Nv.lvl !== undefined) level = String(h5Nv.lvl | 0);
                             if (!sect && typeof h5Nv.fac === 'string') sect = cleanText(h5Nv.fac);
+                        }
+                        if (h5 && h5.st) {
+                            if (!thapRecord && h5.st.tw) {
+                                const ng = (typeof h5.twNg === 'function') ? (h5.twNg() | 0) : (h5.st.tw.ng | 0);
+                                thapRecord = 'T' + (h5.st.tw.f | 0) + ' (' + ng + '/1000)';
+                            }
+                            if (!bossHoangKim && h5.st.gb && typeof h5.st.gb.k === 'number') {
+                                bossHoangKim = (h5.st.gb.k | 0) + '/4 lượt';
+                            }
                         }
                     } catch(eH5) {}
                 }
@@ -1508,7 +1534,7 @@ object GameScriptInjector {
                     const t = (ae.tagName || '').toUpperCase();
                     if (t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || ae.isContentEditable) return;
                 }
-                const chatSelectors = ['#chatLines', '#u20lines', '#logBox', '#u20log'];
+                const chatSelectors = ['#chatLines', '#u20lines', '#logBox', '#u20log', '#log', '.log', '#chat', '.chat', '#logs'];
                 for (const selector of chatSelectors) {
                     const containers = document.querySelectorAll(selector);
                     containers.forEach(container => {
@@ -1523,6 +1549,7 @@ object GameScriptInjector {
                         }
                     });
                 }
+                if (typeof window.gc === 'function') { try { window.gc(); } catch (eGc) {} }
                 const maxFloating = 4;
                 const floatingSelectors = ['.floating-text', '.damage-text', '.damage-number', '.hit-fx', '.particle'];
                 for (const sel of floatingSelectors) {
@@ -1651,9 +1678,31 @@ object GameScriptInjector {
                     const origFill = proto.fill;
                     const origStroke = proto.stroke;
                     const origCreatePattern = proto.createPattern;
+                    const origCreateLinearGrad = proto.createLinearGradient;
+                    const origCreateRadialGrad = proto.createRadialGradient;
+                    const NOOP_GRAD = { addColorStop: function () {} };
+
+                    if (origCreateLinearGrad) {
+                        proto.createLinearGradient = function () {
+                            if (shouldSkipAllRender()) return NOOP_GRAD;
+                            const g = origCreateLinearGrad.apply(this, arguments);
+                            if (window.__vlmHideMap || window.__isSleepMode) return NOOP_GRAD;
+                            return g;
+                        };
+                    }
+                    if (origCreateRadialGrad) {
+                        proto.createRadialGradient = function () {
+                            if (shouldSkipAllRender()) return NOOP_GRAD;
+                            const g = origCreateRadialGrad.apply(this, arguments);
+                            if (window.__vlmHideMap || window.__isSleepMode) return NOOP_GRAD;
+                            return g;
+                        };
+                    }
 
                     proto.clearRect = function(x, y, w, h) {
                         if (shouldSkipAllRender()) return;
+                        if (this.shadowBlur) this.shadowBlur = 0;
+                        if (this.imageSmoothingEnabled) this.imageSmoothingEnabled = false;
                         try {
                             const cv = this.canvas;
                             if (cv && w >= cv.width * 0.5 && h >= cv.height * 0.5) {

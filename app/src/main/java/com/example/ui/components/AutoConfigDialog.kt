@@ -386,6 +386,9 @@ fun AutoConfigDialog(
                     AutoCheckRow("Phó Bản", draft.pb, "auto_check_pb") {
                         draft = draft.copy(pb = it)
                     }
+                    AutoCheckRow("Boss Tuần (S/3 lượt nhận rương)", draft.wb, "auto_check_wb") {
+                        draft = draft.copy(wb = it)
+                    }
                     AutoCheckRow("Thiên Bảo Khố (auto in-game)", draft.tbk, "auto_check_tbk") {
                         draft = draft.copy(tbk = it)
                     }
