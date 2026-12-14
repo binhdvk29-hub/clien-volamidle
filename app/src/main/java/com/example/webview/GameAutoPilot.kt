@@ -90,6 +90,8 @@ data class AutoConfig(
     val tt2Mua: Boolean = false,
     val pb: Boolean = true,
     val wb: Boolean = false,
+    val lienDau: Boolean = false,
+    val lienDauMua: Int = 0,
     val afterDailyEnabled: Boolean = false,
     val afterDailyFarm: Boolean = false,
     val farmMap: String = "",
@@ -131,6 +133,8 @@ data class AutoConfig(
         o.put("tt2Mua", tt2Mua)
         o.put("pb", pb)
         o.put("wb", wb)
+        o.put("lienDau", lienDau)
+        o.put("lienDauMua", lienDauMua.coerceIn(0, LIEN_DAU_MUA_MAX))
         o.put("afterDailyEnabled", afterDailyEnabled)
         o.put("afterDailyFarm", afterDailyFarm)
         o.put("farmMap", farmMap)
@@ -170,6 +174,7 @@ data class AutoConfig(
         const val K2K_MAX = 100_000
         const val LB_MUA_MAX = 100
         const val ST_USE_MAX = 500
+        const val LIEN_DAU_MUA_MAX = 20
         const val KNB_MUA_MAX = 1000
         const val KNB_GIU_MAX = 10_000_000
 
@@ -483,6 +488,8 @@ data class AutoConfig(
                 tt2Mua = o.optBoolean("tt2Mua", DEF.tt2Mua),
                 pb = o.optBoolean("pb", DEF.pb),
                 wb = o.optBoolean("wb", DEF.wb),
+                lienDau = o.optBoolean("lienDau", DEF.lienDau),
+                lienDauMua = clamp(o.optInt("lienDauMua", DEF.lienDauMua), LIEN_DAU_MUA_MAX),
                 afterDailyEnabled = parsedAfterEnabled,
                 afterDailyFarm = parsedAfterFarm,
                 farmMap = normalizeAllowed130Map(o.optString("farmMap", "Mạc Bắc Thảo Nguyên")),

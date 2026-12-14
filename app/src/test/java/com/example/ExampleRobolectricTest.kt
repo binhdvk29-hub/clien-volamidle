@@ -647,4 +647,22 @@ class ExampleRobolectricTest {
     assertTrue(cfg.wb)
     assertTrue(cfg.toJson().optBoolean("wb", false))
   }
+
+  @Test
+  fun `autoConfig roundTrips lienDau and clamps lienDauMua between 0 and 20 via JSON`() {
+    val defCfg = AutoConfig.fromJson("""{"on":true}""")
+    assertFalse(defCfg.lienDau)
+    assertEquals(0, defCfg.lienDauMua)
+
+    val clampedHigh = AutoConfig.fromJson("""{"on":true,"lienDau":true,"lienDauMua":99}""")
+    assertTrue(clampedHigh.lienDau)
+    assertEquals(20, clampedHigh.lienDauMua)
+
+    val clampedLow = AutoConfig.fromJson("""{"on":true,"lienDau":true,"lienDauMua":-5}""")
+    assertEquals(0, clampedLow.lienDauMua)
+
+    val json = clampedHigh.toJson()
+    assertTrue(json.optBoolean("lienDau", false))
+    assertEquals(20, json.optInt("lienDauMua", -1))
+  }
 }

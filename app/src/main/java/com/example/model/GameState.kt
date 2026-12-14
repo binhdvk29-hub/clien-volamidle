@@ -28,6 +28,7 @@ data class CharacterStats(
     val thapRecord: String = "Chưa đi",
     val bossHoangKim: String = "0",
     val bossTuan: String = "",
+    val lienDau: String = "",
     val daTauQuest: String = "Chưa nhận",
     val tasksCompleted: String = "",
     val currentMode: String = "Mặc định",

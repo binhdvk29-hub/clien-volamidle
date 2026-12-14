@@ -89,6 +89,7 @@ fun AutoConfigDialog(
     var k2kText by remember(tabIndex) { mutableStateOf(currentConfig.k2k.toString()) }
     var lbMuaText by remember(tabIndex) { mutableStateOf(currentConfig.lbMua.toString()) }
     var stUseMaxText by remember(tabIndex) { mutableStateOf(currentConfig.stUseMax.toString()) }
+    var lienDauMuaText by remember(tabIndex) { mutableStateOf(currentConfig.lienDauMua.toString()) }
     var onlyTowerStMaxText by remember(tabIndex) { mutableStateOf(currentConfig.onlyTowerStMax.toString()) }
     var afterTowerStMaxText by remember(tabIndex) { mutableStateOf(currentConfig.afterTowerStMax.toString()) }
     var knbMuaText by remember(tabIndex) { mutableStateOf(currentConfig.knbMua.toString()) }
@@ -105,6 +106,7 @@ fun AutoConfigDialog(
         k2k = parseClamped(k2kText, AutoConfig.K2K_MAX),
         lbMua = parseClamped(lbMuaText, AutoConfig.LB_MUA_MAX),
         stUseMax = parseClamped(stUseMaxText, AutoConfig.ST_USE_MAX),
+        lienDauMua = parseClamped(lienDauMuaText, AutoConfig.LIEN_DAU_MUA_MAX),
         onlyTowerStMax = parseClamped(onlyTowerStMaxText, AutoConfig.ST_USE_MAX),
         afterTowerStMax = parseClamped(afterTowerStMaxText, AutoConfig.ST_USE_MAX),
         knbMua = parseClamped(knbMuaText, AutoConfig.KNB_MUA_MAX),
@@ -389,6 +391,17 @@ fun AutoConfigDialog(
                     AutoCheckRow("Boss Tuần (S/3 lượt nhận rương)", draft.wb, "auto_check_wb") {
                         draft = draft.copy(wb = it)
                     }
+                    AutoCheckRow("🏆 Liên Đấu", draft.lienDau, "auto_check_lienDau") {
+                        draft = draft.copy(lienDau = it)
+                    }
+                    CompactLbLimitRow(
+                        label = "Mua thêm lượt Liên Đấu:",
+                        value = lienDauMuaText,
+                        hint = "lượt/ngày (0..20)",
+                        testTag = "auto_num_lienDauMua",
+                        modifier = Modifier.padding(start = 26.dp, end = 4.dp, bottom = 4.dp),
+                        onChange = { lienDauMuaText = it }
+                    )
                     AutoCheckRow("Thiên Bảo Khố (auto in-game)", draft.tbk, "auto_check_tbk") {
                         draft = draft.copy(tbk = it)
                     }

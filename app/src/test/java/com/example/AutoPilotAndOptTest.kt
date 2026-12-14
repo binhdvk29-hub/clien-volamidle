@@ -727,4 +727,34 @@ class AutoPilotAndOptTest {
         val rtBridge = GameScriptInjector.buildRealtimeStateBridgeScript(0)
         assertTrue(rtBridge.contains("h5.twNg"))
     }
+
+    @Test
+    fun lienDauFeature_autoConfigDefaultsAndScriptRpcAndKnbReservePresent() {
+        val def = AutoConfig()
+        assertFalse(def.lienDau)
+        assertEquals(0, def.lienDauMua)
+        assertEquals(20, AutoConfig.LIEN_DAU_MUA_MAX)
+
+        val enabled = AutoConfig(on = true, lienDau = true, lienDauMua = 6)
+        assertTrue(enabled.lienDau)
+        assertEquals(6, enabled.lienDauMua)
+
+        val pilot = GameAutoPilot(
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            tabCount = { 1 },
+            initialConfigJsonForTab = { null },
+            webViewAt = { null },
+            isTabActive = { false },
+            isSystemRunning = { true }
+        )
+        val script = pilot.buildAutoScript(0, """{"on":true,"lienDau":true,"lienDauMua":6}""", 0L, immediate = true)
+        assertTrue(script.contains("function getLienDauKnbkReserve(I)"))
+        assertTrue(script.contains("async function lienDau(I)"))
+        assertTrue(script.contains("h5Rpc('dt.xem'"))
+        assertTrue(script.contains("h5Rpc('dt.mua'"))
+        assertTrue(script.contains("h5Rpc('dt.danh'"))
+        assertTrue(script.contains("lienDauSummary"))
+        assertTrue(script.contains("\"lienDau\":true"))
+        assertTrue(script.contains("\"lienDauMua\":6"))
+    }
 }

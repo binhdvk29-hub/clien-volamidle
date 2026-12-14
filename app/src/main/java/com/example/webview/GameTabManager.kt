@@ -2076,6 +2076,7 @@ class GameTabManager(
                     val hb = json.optString("hongBao", "").trim()
                     val bossHk = json.optString("bossHoangKim", "").trim()
                     val wbSummary = json.optString("wbSummary", "").trim()
+                    val ldSummary = json.optString("lienDauSummary", "").trim()
                     val daTau = json.optString("daTauQuest", "").trim()
                     val knbInfo = json.optString("knbSummary", "").trim()
                     val actionStatus = json.optString("actionStatus", "").trim()
@@ -2102,6 +2103,7 @@ class GameTabManager(
                         hongBao = if (hb.isNotBlank()) hb else prev.hongBao,
                         bossHoangKim = if (bossHk.isNotBlank()) bossHk else prev.bossHoangKim,
                         bossTuan = if (wbSummary.isNotBlank()) wbSummary else prev.bossTuan,
+                        lienDau = if (ldSummary.isNotBlank()) ldSummary else prev.lienDau,
                         daTauQuest = mergedDaTau,
                         lastStatus = nextStatus,
                         lastUpdateEpoch = now
