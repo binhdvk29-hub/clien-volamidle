@@ -529,7 +529,7 @@ class GameAutoPilot(
         private const val TICK_MS = 25_000L
         private const val FULL_EVERY = 24L
         private const val SWEEP_7M_MS = 7L * 60L * 1000L
-        const val SCRIPT_VER = "vlmauto-111"
+        const val SCRIPT_VER = "vlmauto-112"
         const val KNB_NGAY_MAX = 1000
         const val EV_DHB_MAX = 1
         const val EV_HB_MAX = 3
@@ -1054,7 +1054,7 @@ class GameAutoPilot(
     ttlMua: false, tt2: true, tt2Mua: false, pb: true, wb: false, afterDailyEnabled: false, afterDailyFarm: false, farmMap: '', tbk: false, thap: false, thapAfterMode: 'NORMAL', thapNeDon: false, thapNeDonStyle: 'AUTO', thapOrbitSpeed: 'FAST', thapMainSkill: '', qht: false, qhtMua: false,
     onlyTowerHetAction: 'FARM', onlyTowerStMax: 0, afterTowerHetAction: 'FARM', afterTowerStMax: 0,
     lienDau: false, lienDauMua: 0, uyThacWhenOut: false, treoMayToiManHinh: false,
-    autoApplyGamePrefs: true, autoSellJunk: false, dungDaiHongBao: false, smartTgd: false };
+    autoApplyGamePrefs: true, autoSellJunk: true, dungDaiHongBao: false, smartTgd: false };
 
   var A = {
     cfg: Object.assign({}, DEF, CFG0 || {}),
@@ -1541,10 +1541,32 @@ class GameAutoPilot(
 
   function runAutoSellJunkIfDue() {
     try {
-      if (A.cfg.autoSellJunk === false || window.__pcVisibleInspect === true) return false;
+      if (A.cfg.autoSellJunk === false) return false;
       var now = Date.now();
       if (now - (A.lastSellJunkAt || 0) < 10 * 60000) return false;
       if (isModalLocked() || isAuthOrProtectedModalOpen()) return false;
+      if (typeof sellUnmatched === 'function') {
+        A.lastSellJunkAt = now;
+        var res = sellUnmatched();
+        if (res && res.n > 0) {
+          try { if (typeof save === 'function') save(); } catch (eSv) {}
+          try { if (typeof refresh === 'function') refresh(); } catch (eRf) {}
+          try { note('🗑️ Tự bán ' + res.n + ' món đồ thừa' + (res.gold ? (' (+' + res.gold + ' lượng)') : '')); } catch (eNt) {}
+          return true;
+        }
+        return false;
+      }
+      if (typeof sellByFilter === 'function') {
+        A.lastSellJunkAt = now;
+        var nSold = sellByFilter(true);
+        if (nSold > 0) {
+          try { if (typeof save === 'function') save(); } catch (eSv2) {}
+          try { if (typeof refresh === 'function') refresh(); } catch (eRf2) {}
+          try { note('🗑️ Tự bán ' + nSold + ' món đồ thừa'); } catch (eNt2) {}
+          return true;
+        }
+        return false;
+      }
       var sellBtn = document.getElementById('tSellNo');
       if (sellBtn && !sellBtn.disabled) {
         A.lastSellJunkAt = now;
