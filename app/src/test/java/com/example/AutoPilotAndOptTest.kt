@@ -274,7 +274,7 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("switchMode"))
         assertTrue(script.contains("prevKey"))
         assertTrue(script.contains("var VER = '" + GameAutoPilot.SCRIPT_VER + "';"))
-        assertEquals("vlmauto-110", GameAutoPilot.SCRIPT_VER)
+        assertEquals("vlmauto-111", GameAutoPilot.SCRIPT_VER)
         assertTrue(script.contains("'ctrlBtn'"))
         assertTrue(script.contains("tu dieu khien"))
         assertTrue(script.contains("[data-u=\"quest\"]"))
@@ -756,5 +756,24 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("lienDauSummary"))
         assertTrue(script.contains("\"lienDau\":true"))
         assertTrue(script.contains("\"lienDauMua\":6"))
+    }
+
+    @Test
+    fun towerTransition_blocksInterruptionDuringActiveBossStOrRunAndHardensIsInTowerNow() {
+        val pilot = GameAutoPilot(
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            tabCount = { 1 },
+            initialConfigJsonForTab = { null },
+            webViewAt = { null },
+            isTabActive = { false },
+            isSystemRunning = { true }
+        )
+        val script = pilot.buildAutoScript(0, """{"on":true,"thapNeDon":true,"st":true,"stUseMax":5}""", 0L, immediate = true)
+        assertTrue(script.contains("function getLiveCombatBlocker(I)"))
+        assertTrue(script.contains("var satInProgressNow"))
+        assertTrue(script.contains("var blockerSettling"))
+        assertTrue(script.contains("var allowJustSavedTower = justSaved && !liveBlocker && !blockerSettling;"))
+        assertTrue(script.contains("h5TwSt.run.mode !== 'tw'"))
+        assertTrue(script.contains("if (I.dead || liveBlocker || blockerSettling)"))
     }
 }
