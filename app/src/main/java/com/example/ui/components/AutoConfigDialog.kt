@@ -388,6 +388,128 @@ fun AutoConfigDialog(
                     AutoCheckRow("Phó Bản", draft.pb, "auto_check_pb") {
                         draft = draft.copy(pb = it)
                     }
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp, top = 2.dp, bottom = 4.dp)
+                            .testTag("auto_mu_dungeon_section"),
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xB80A1220),
+                        border = BorderStroke(
+                            1.dp,
+                            if (draft.pbMu) Color(0xFF38BDF8) else Color(0xFF334155)
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                            AutoCheckRow("🛡️ Phó Bản MU (Quỷ + Huyết Lâu)", draft.pbMu, "auto_check_pbMu") {
+                                draft = draft.copy(pbMu = it)
+                            }
+                            Text(
+                                text = "Tầng MU:",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 9.sp,
+                                modifier = Modifier.padding(start = 4.dp, top = 2.dp, bottom = 3.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val floorOptions = listOf(0 to "Tự") + (1..7).map { it to "T$it" }
+                                floorOptions.forEach { (fVal, fLbl) ->
+                                    val sel = draft.pbMuFloor == fVal
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 28.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(if (sel) Color(0xFF0369A1) else Color(0xC7131E1A))
+                                            .border(1.dp, if (sel) Color(0xFF38BDF8) else Color(0xFF475569), RoundedCornerShape(5.dp))
+                                            .clickable { draft = draft.copy(pbMu = true, pbMuFloor = fVal) }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            .testTag("auto_pbMu_floor_$fVal"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = fLbl,
+                                            color = if (sel) Color.White else Color(0xFFCBD5E1),
+                                            fontSize = 9.5.sp,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = "Class MU:",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 9.sp,
+                                modifier = Modifier.padding(start = 4.dp, top = 5.dp, bottom = 3.dp)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                val clsOptions = listOf("" to "Giữ/DK", "DK" to "DK", "DW" to "DW", "ELF" to "ELF", "MG" to "MG", "DL" to "DL")
+                                clsOptions.forEach { (cVal, cLbl) ->
+                                    val sel = draft.pbMuClass.equals(cVal, ignoreCase = true)
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 28.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(if (sel) Color(0xFF0369A1) else Color(0xC7131E1A))
+                                            .border(1.dp, if (sel) Color(0xFF38BDF8) else Color(0xFF475569), RoundedCornerShape(5.dp))
+                                            .clickable { draft = draft.copy(pbMu = true, pbMuClass = cVal) }
+                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                            .testTag("auto_pbMu_class_${if (cVal.isEmpty()) "AUTO" else cVal}"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = cLbl,
+                                            color = if (sel) Color.White else Color(0xFFCBD5E1),
+                                            fontSize = 9.5.sp,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            AutoCheckRow("🧹 Auto bán đồ MU (trước khi đầy 57 ô)", draft.pbMuAutoSell, "auto_check_pbMuAutoSell") {
+                                draft = draft.copy(pbMuAutoSell = it)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 26.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text("Bán ≤ bậc:", color = Color(0xFF94A3B8), fontSize = 9.sp)
+                                (1..5).forEach { b ->
+                                    val sel = draft.pbMuSellTier == b
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = 26.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(if (sel) Color(0xFF065F46) else Color(0xC7131E1A))
+                                            .border(1.dp, if (sel) Color(0xFF10B981) else Color(0xFF475569), RoundedCornerShape(5.dp))
+                                            .clickable { draft = draft.copy(pbMuAutoSell = true, pbMuSellTier = b) }
+                                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                                            .testTag("auto_pbMu_tier_$b"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "$b",
+                                            color = if (sel) Color.White else Color(0xFFCBD5E1),
+                                            fontSize = 9.5.sp,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     AutoCheckRow("Boss Tuần (S/3 lượt nhận rương)", draft.wb, "auto_check_wb") {
                         draft = draft.copy(wb = it)
                     }
@@ -660,6 +782,13 @@ fun AutoConfigDialog(
                         testTag = "auto_check_theGiaoDich"
                     ) {
                         draft = draft.copy(theGiaoDich = it)
+                    }
+                    AutoCheckRow(
+                        label = "🗑️ Tự động bán đồ thừa (mỗi 10 phút)",
+                        checked = draft.autoSellJunk,
+                        testTag = "auto_check_autoSellJunk"
+                    ) {
+                        draft = draft.copy(autoSellJunk = it)
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))

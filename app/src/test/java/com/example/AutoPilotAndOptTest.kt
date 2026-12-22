@@ -777,4 +777,38 @@ class AutoPilotAndOptTest {
         assertTrue(script.contains("h5TwSt.run.mode !== 'tw'"))
         assertTrue(script.contains("if (I.dead || liveBlocker || blockerSettling)"))
     }
+
+    @Test
+    fun phoBanMu_andTenMinAutoSell_configRoundTripAndScriptParity() {
+        val def = AutoConfig()
+        assertFalse(def.pbMu)
+        assertEquals(0, def.pbMuFloor)
+        assertEquals("", def.pbMuClass)
+        assertTrue(def.pbMuAutoSell)
+        assertEquals(1, def.pbMuSellTier)
+        assertTrue(def.autoSellJunk)
+
+        val pilot = GameAutoPilot(
+            scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+            tabCount = { 1 },
+            initialConfigJsonForTab = { null },
+            webViewAt = { null },
+            isTabActive = { false },
+            isSystemRunning = { true }
+        )
+        val script = pilot.buildAutoScript(0, """{"on":true,"pb":false,"pbMu":true,"pbMuFloor":5,"pbMuClass":"ELF","pbMuAutoSell":true,"pbMuSellTier":3,"autoSellJunk":false}""", 0L, immediate = true)
+        assertTrue(script.contains("MU_TIER_MAP"))
+        assertTrue(script.contains("syncMuStateAndAutoSell"))
+        assertTrue(script.contains("runNextMuDungeonNow"))
+        assertTrue(script.contains("ngt.xem"))
+        assertTrue(script.contains("ngt.lop"))
+        assertTrue(script.contains("ngt.hien"))
+        assertTrue(script.contains("ngt.ban"))
+        assertTrue(script.contains("pbMuSummary"))
+        assertTrue(script.contains("h5Get('sellUnmatched')"))
+        assertTrue(script.contains("\"pbMu\":true"))
+        assertTrue(script.contains("\"pbMuFloor\":5"))
+        assertTrue(script.contains("\"pbMuClass\":\"ELF\""))
+        assertTrue(script.contains("\"autoSellJunk\":false"))
+    }
 }

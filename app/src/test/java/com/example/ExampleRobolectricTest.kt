@@ -665,4 +665,31 @@ class ExampleRobolectricTest {
     assertTrue(json.optBoolean("lienDau", false))
     assertEquals(20, json.optInt("lienDauMua", -1))
   }
+
+  @Test
+  fun `autoConfig roundTrips phoBanMu fields and autoSellJunk via JSON`() {
+    val defCfg = AutoConfig.fromJson("""{"on":true}""")
+    assertFalse(defCfg.pbMu)
+    assertEquals(0, defCfg.pbMuFloor)
+    assertEquals("", defCfg.pbMuClass)
+    assertTrue(defCfg.pbMuAutoSell)
+    assertEquals(1, defCfg.pbMuSellTier)
+    assertTrue(defCfg.autoSellJunk)
+
+    val custom = AutoConfig.fromJson("""{"on":true,"pb":false,"pbMu":true,"pbMuFloor":9,"pbMuClass":"elf","pbMuAutoSell":true,"pbMuSellTier":6,"autoSellJunk":false}""")
+    assertTrue(custom.pbMu)
+    assertEquals(7, custom.pbMuFloor)
+    assertEquals("ELF", custom.pbMuClass)
+    assertTrue(custom.pbMuAutoSell)
+    assertEquals(5, custom.pbMuSellTier)
+    assertFalse(custom.autoSellJunk)
+
+    val rt = AutoConfig.fromJson(custom.toJson().toString())
+    assertEquals(custom.pbMu, rt.pbMu)
+    assertEquals(custom.pbMuFloor, rt.pbMuFloor)
+    assertEquals(custom.pbMuClass, rt.pbMuClass)
+    assertEquals(custom.pbMuAutoSell, rt.pbMuAutoSell)
+    assertEquals(custom.pbMuSellTier, rt.pbMuSellTier)
+    assertEquals(custom.autoSellJunk, rt.autoSellJunk)
+  }
 }
